@@ -12,11 +12,17 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(page.getByRole('heading',{name:'Forest Fold House.'})).toBeVisible();
       await expect(page.getByRole('button',{name:'Enter the house'})).toBeEnabled();
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
-      await expect(page.locator('.obsidian__poster')).toHaveAttribute('src',/cover\.webp\?v=5$/);
+      await expect(page.locator('.obsidian__poster')).toHaveAttribute('src',/dusk-hd\.webp$/);
+      const photos=page.locator('.forest-house__photos a');
+      for(const [index,view] of ['watercourt','studio','dusk'].entries()){
+        const href='/assets/showcases/forest-fold-house/'+view+'-hd.webp';
+        await expect(photos.nth(index)).toHaveAttribute('href',href);
+        await expect(photos.nth(index).locator('img')).toHaveAttribute('src',href);
+      }
       for(const image of await page.locator('.forest-house__photos img').all()){
         await image.scrollIntoViewIfNeeded();
         await expect(image).toHaveJSProperty('naturalWidth',1920);
-        await expect(image).toHaveAttribute('src',/\.webp\?v=5$/);
+        await expect(image).toHaveAttribute('src',/(-hd\.webp|\.webp\?v=5)$/);
       }
       expect(models).toEqual([]);
       expect(errors).toEqual([]);

@@ -119,6 +119,8 @@ The house geometry, metric joinery, furniture, procedural surface shaders, beech
 
 No external HDRI or purchased furniture is used. Public WebP images are encoding derivatives of actual Blender output; the original AI reference pictures do not ship as runtime backdrops or pretend 3D previews. The concept is not a construction document or a claim of a built property.
 
+The watercourt, studio and dusk HD WebPs are derived from the December 2026 Forest Fold House Cycles renders with the v6 fern placements and the materials credited above.
+
 ## Cinematic portal previews
 
 `public/assets/showcases/cinematic/` contains four UI-free WebP captures of the shipped Sculpture Pavilion and Forest Fold House scenes, rendered at their incoming film poses for desktop and portrait. They inherit the source/provenance boundaries above; they introduce no third-party media or changed artwork. Their purpose is a matched portal/loading transition, not a substitute for the interactive model.

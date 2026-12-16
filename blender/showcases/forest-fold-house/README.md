@@ -19,9 +19,10 @@ rotated plant bounds exclude the house, pond, both terraces, waterfall and
 circulation. `garden-dressing.json` retains every placement; the deterministic
 recipe is in `refine_delivery.mjs`. This is a supplemental delivery dressing,
 not a change to the retained architectural `.blend` or the ten v5 Cycles masters.
-Those photographs therefore do not yet show the new planting. Offline re-render
-and baked shadow integration of the supplement remain a separate authoring step;
-new ferns use the existing live sun/shadow and leaf-shading path.
+The three 1920 × 1080 Cycles views published as watercourt-hd.webp,
+studio-hd.webp and dusk-hd.webp include the supplemental planting. They lead
+the photo collection, with dusk also used as the site and showcase cover.
+The remaining v5 photographs and interactive model retain their existing lighting.
 
 `verify_refinement.mjs` compares all original mesh/index/UV/normal arrays and
 decoded non-lighting surface pixels with v5, checks RGBM alpha, and validates
