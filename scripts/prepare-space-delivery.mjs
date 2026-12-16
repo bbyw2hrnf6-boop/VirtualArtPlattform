@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { adminShell } from "./lib/admin-shell.mjs";
@@ -19,3 +19,31 @@ await mkdir(adminDirectory, { recursive: true });
 await writeFile(path.join(adminDirectory, "index.html"), adminShell(
   await readFile(path.join(repositoryRoot, "dist", "index.html"), "utf8"),
 ));
+
+// Retain v6 for reproducible authoring, but ship only v7 and its shared geometry.
+// Validate both manifests before omitting any superseded build outputs.
+const forest = path.join(repositoryRoot, "dist/assets/showcases/forest-fold-house");
+const models = path.join(forest, "desktop-v6");
+const legacy = "forest-fold-house-desktop.gltf";
+const model = async (name) => JSON.parse(await readFile(path.join(models, name), "utf8"));
+const current = new Set();
+for (const tier of ["desktop", "mobile"]) {
+  const doc = await model(`forest-${tier}-v7.gltf`);
+  for (const { uri, byteLength } of doc.buffers) {
+    if (!uri) continue;
+    if (path.basename(uri) !== uri || (await stat(path.join(models, uri))).size !== byteLength)
+      throw new Error(`Invalid Forest ${tier} buffer ${uri}`);
+    current.add(uri);
+  }
+  if (doc.images.some(image => !Number.isInteger(image.bufferView)))
+    throw new Error("Expected embedded Forest textures");
+}
+if (!current.has("forest-fold-house-desktop.bin")) throw new Error("Missing shared Forest geometry");
+const oldTextures = new Set((await model(legacy)).images.map(image => image.uri));
+for (const name of oldTextures) {
+  if (!/^[\w.-]+\.(jpg|webp|png)$/.test(name) || current.has(name))
+    throw new Error(`Unexpected legacy Forest texture ${name}`);
+  await unlink(path.join(models, name));
+}
+await unlink(path.join(models, legacy));
+await unlink(path.join(forest, "forest-fold-house-mobile.glb"));

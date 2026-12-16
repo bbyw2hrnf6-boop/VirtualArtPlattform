@@ -27,6 +27,9 @@ mobile. Desktop keeps the 4K wood and stone and 2K interior charts, with
 lower-resolution secondary woodland maps. Procedural normal and albedo
 charts come from the original Blender PNG exports. Mobile retains 1K
 material maps. Packed texture delivery avoids one network request per image.
+The production build checks each v7 buffer length and keeps the shared
+geometry. It omits the superseded v6 GLB, desktop manifest and standalone
+texture copies from dist only. All source files remain available for rebuilds.
 No new images or models are loaded on the landing page.
 
 ## Previous delivery, revision 6
