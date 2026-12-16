@@ -30,7 +30,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       const base='/assets/showcases/forest-fold-house/';
       const paths:string[]=[];
       {
-        const response=await request.get(`${base}desktop-v6/forest-${mobile?'mobile':'desktop'}-v7.gltf?v=7`);
+        const response=await request.get(`${base}desktop-v6/forest-${mobile?'mobile':'desktop'}-v8.gltf?v=8`);
         expect(response.ok()).toBe(true);
         const gltf=await response.json();
         expect(gltf.asset.version).toBe('2.0');
@@ -63,8 +63,9 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         // Meshopt's virtual fallback buffer has no URI; only external files
         // make requests. Embedded image bufferViews use the checked binary.
         for(const item of [...gltf.buffers,...gltf.images])if(item.uri)paths.push(`${base}desktop-v6/${item.uri}`);
+        expect(paths).toContain(`${base}desktop-v6/grove-v8.bin`);
         expect(paths.length).toBeGreaterThan(1);
-        expect(paths.length).toBeLessThanOrEqual(mobile?4:10);
+        expect(paths.length).toBeLessThanOrEqual(mobile?4:9);
         expect(gltf.images.every((image:{bufferView?:number})=>image.bufferView!==undefined)).toBe(true);
       }
       await Promise.all(paths.map(async path=>{
@@ -109,7 +110,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(scene).toHaveAttribute('data-lighting','day');
       expect(nightRequests).toHaveLength(loadedNightRequests);
       expect(models).toHaveLength(1);
-      expect(models[0]).toContain(`desktop-v6/forest-${mobile?'mobile':'desktop'}-v7.gltf?v=7`);
+      expect(models[0]).toContain(`desktop-v6/forest-${mobile?'mobile':'desktop'}-v8.gltf?v=8`);
       const position=async()=> (await scene.getAttribute('data-position'))!.split(',').map(Number);
       expect((await position())[1]).toBeCloseTo(5.1,1);
       // Keep input active until the rendered camera responds. A fixed 350 ms

@@ -123,6 +123,25 @@ describe('Forest lazy night irradiance', () => {
     helper.dispose(); bitmaps.forEach(image => expect(image.close).toHaveBeenCalledOnce());
   });
 
+  it('limits concurrent atlas downloads and retries a single broken transfer', async () => {
+    const { materials, manifest } = fixture(), { fetcher } = mockAssets(manifest);
+    const original = fetcher.getMockImplementation()!;
+    let active = 0, peak = 0, attempts = 0;
+    fetcher.mockImplementation(async url => {
+      active++; peak = Math.max(peak, active);
+      await Promise.resolve();
+      active--;
+      if (url.endsWith('/W0.webp') && ++attempts === 1) throw new TypeError('network');
+      return original(url);
+    });
+    const helper = createForestNight(materials, false);
+    await helper.set(true);
+    expect(peak).toBe(4);
+    expect(attempts).toBe(2);
+    expect(fetcher).toHaveBeenCalledTimes(22);
+    helper.dispose();
+  });
+
   it('rejects a decoded dimension mismatch before applying any map', async () => {
     const { materials, manifest } = fixture(), { bitmap, bitmaps } = mockAssets(manifest);
     const decode = bitmap.getMockImplementation()!, day = materials[0].emissiveMap!.image;

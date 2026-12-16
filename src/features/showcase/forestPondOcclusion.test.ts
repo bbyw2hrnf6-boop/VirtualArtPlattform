@@ -20,7 +20,8 @@ describe('Forest pond occlusion', () => {
       pond.onBeforeRender(renderer, scene, view, pond.geometry, pond.material, group);
       pond.onAfterRender(renderer, scene, view, pond.geometry, pond.material, group);
     };
-    const dispose = installForestPondOcclusion(pond, gl, camera);
+    let moving = false;
+    const dispose = installForestPondOcclusion(pond, gl, camera, () => moving);
     draw();
     expect(renderReflection).toHaveBeenCalledTimes(1);
     expect(gl.beginQuery).toHaveBeenCalledTimes(1);
@@ -34,8 +35,16 @@ describe('Forest pond occlusion', () => {
     queries[1].ready = true; queries[1].visible = true;
     draw();
     expect(renderReflection).toHaveBeenCalledTimes(3);
+    moving = true;
+    draw();
+    expect(renderReflection).toHaveBeenCalledTimes(3);
+    draw();
+    expect(renderReflection).toHaveBeenCalledTimes(4);
+    moving = false;
+    draw();
+    expect(renderReflection).toHaveBeenCalledTimes(5);
     dispose();
     expect(pond.onBeforeRender).toBe(renderReflection);
-    expect(gl.deleteQuery).toHaveBeenCalledTimes(3);
+    expect(gl.deleteQuery).toHaveBeenCalledTimes(6);
   });
 });

@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 
-/** Reuse the pond's last image only while its surface is hidden by opaque geometry. */
+/** Skip hidden captures. During continuous motion, the balanced renderer
+ * can reproject the last planar capture for one frame using its own matrix. */
 export function installForestPondOcclusion(
   pond: THREE.Mesh,
   gl: WebGL2RenderingContext,
   mainCamera: THREE.Camera,
+  reuse: () => boolean = () => false,
 ): () => void {
   if (!gl.createQuery || !gl.beginQuery || !gl.getQueryParameter) return () => {};
   const before = pond.onBeforeRender;
   const after = pond.onAfterRender;
   const pending: WebGLQuery[] = [];
   let active: WebGLQuery | null = null;
-  let visible = true;
+  let visible = true, captured = false;
 
   pond.onBeforeRender = function (...args) {
     if (args[2] !== mainCamera) return before.apply(this, args);
@@ -21,7 +23,9 @@ export function installForestPondOcclusion(
       visible = Boolean(gl.getQueryParameter(query, gl.QUERY_RESULT));
       gl.deleteQuery(query);
     }
-    if (visible) before.apply(this, args);
+    const refresh = visible && (!captured || !reuse());
+    if (refresh) before.apply(this, args);
+    captured = refresh;
     // The pond is transparent and renders after opaque walls/floors. Its depth
     // test tells us whether even one water pixel reaches the screen.
     // Do not build an unbounded queue if a driver stops returning results.

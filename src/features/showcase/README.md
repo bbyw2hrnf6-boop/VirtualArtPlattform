@@ -93,7 +93,10 @@ not physical refraction or a change to the Blender water.
 Only the Forest pond uses a water Fresnel curve and mip-filtered planar target
 to reduce distant foliage aliasing in its reflection. Other showcase floors
 retain their original stone response and render-target filtering.
-Revision 7 shares the v6 meshopt stream between both Forest tiers. The mobile
+Revision 8 shares the v6 meshopt stream and new distance-graded grove
+between both Forest tiers. In balanced mode the pond can reuse one projected
+capture between moving frames. Stationary views refresh visible reflections.
+Night textures load four at a time and retry individual failed transfers once. The mobile
 material set also serves data saver and desktops reporting at most 4 GiB.
 Both tiers carry a single contact atlas on UV1. Its twenty transforms follow
 the Cycles lighting groups and apply in both daylight and night mode. The

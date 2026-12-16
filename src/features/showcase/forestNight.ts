@@ -99,9 +99,22 @@ export function createForestNight(materials: Iterable<MeshStandardMaterial>, com
           throw new Error('Forest night atlas does not match this delivery');
         return { group, asset, url };
       });
-      const results = await Promise.allSettled(assets.map(async ({ group, asset, url }) => {
+      // Four network lanes instead of twenty competing large transfers. Release
+      // each lane before decode. Retry a broken transfer once, never a cancelled one.
+      const lanes = Array<Promise<unknown>>(4).fill(Promise.resolve());
+      const results = await Promise.allSettled(assets.map(async ({ group, asset, url }, i) => {
         try {
-          const image = await decode(await (await fetchAsset(url.href)).blob(), request.signal);
+          const fetchMap = async () => {
+            request.signal.throwIfAborted();
+            return (await fetchAsset(url.href)).blob();
+          };
+          const lane = i % lanes.length;
+          const download = lanes[lane].then(() => fetchMap().catch(error => {
+            if (request.signal.aborted) throw error;
+            return fetchMap();
+          }));
+          lanes[lane] = download.then(() => undefined, () => undefined);
+          const image = await decode(await download, request.signal);
           if (request.signal.aborted || disposed || image.width !== asset.width || image.height !== asset.height) {
             close(image); throw new Error('Forest night atlas decode was cancelled or has the wrong dimensions');
           }

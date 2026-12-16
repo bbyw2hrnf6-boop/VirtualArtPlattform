@@ -20,7 +20,7 @@ await writeFile(path.join(adminDirectory, "index.html"), adminShell(
   await readFile(path.join(repositoryRoot, "dist", "index.html"), "utf8"),
 ));
 
-// Retain v6 for reproducible authoring, but ship only v7 and its shared geometry.
+// Retain v6 for reproducible authoring, but ship only v8 and its shared geometry.
 // Validate both manifests before omitting any superseded build outputs.
 const forest = path.join(repositoryRoot, "dist/assets/showcases/forest-fold-house");
 const models = path.join(forest, "desktop-v6");
@@ -28,7 +28,7 @@ const legacy = "forest-fold-house-desktop.gltf";
 const model = async (name) => JSON.parse(await readFile(path.join(models, name), "utf8"));
 const current = new Set();
 for (const tier of ["desktop", "mobile"]) {
-  const doc = await model(`forest-${tier}-v7.gltf`);
+  const doc = await model(`forest-${tier}-v8.gltf`);
   for (const { uri, byteLength } of doc.buffers) {
     if (!uri) continue;
     if (path.basename(uri) !== uri || (await stat(path.join(models, uri))).size !== byteLength)

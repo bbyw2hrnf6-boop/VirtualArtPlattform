@@ -2,7 +2,24 @@
 
 Independent read-only showcase at `/#/showcase/forest-fold-house`. Both the homepage Architecture image and its action open this house. It is not a Studio template or Firebase publication. The source package is preserved in `source/`; its JSON dimensions take precedence over the illustrative AI images.
 
-## Current delivery, revision 7
+## Current delivery, revision 8
+
+Run `node blender/showcases/forest-fold-house/forest-distance.mjs` after
+the v7 generation steps. Both manifests use the original architecture,
+the v7 texture buffers and a shared 1,172,084-byte supplementary grove
+buffer. Total payloads before HTTP compression are 147,458,433 bytes on
+desktop and 94,228,783 on mobile. Cached visitors reuse the base geometry
+and material buffers.
+
+Distance is computed conservatively from the nearest instance in a cell
+to the house footprint. Within 6 m all meshes stay intact. Beyond 6 and
+14 m, connected foliage islands are deterministically sampled with area
+compensation. The low ground cover uses meshoptimizer simplification with
+a bounded relative error. No camera-driven geometry swaps occur. The
+instanced total before frustum culling falls from 17,682,909 to 11,320,817
+triangles, leaving the room, furniture, glass, tree trunks and routes intact.
+
+## Contact visibility and surface preparation, revision 7
 
 Rebuild from the repository root with Node 22, meshoptimizer, sharp 0.34.5
 and Clang. Use `node blender/showcases/forest-fold-house/contact-geometry.mjs`,

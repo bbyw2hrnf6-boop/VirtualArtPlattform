@@ -271,6 +271,7 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
     });
     let animationTime = performance.now();
     let renderCost = 0, readyNotified = false;
+    let reusePond = false;
     let lastDraw = 0, movingTime = 0, movingFrames = 0;
     const resolution = createShowcaseQuality(Boolean(forestSky));
     const balancedPixelRatio = () => Math.min(devicePixelRatio, 1, Math.sqrt(600_000 / Math.max(1, host.clientWidth * host.clientHeight)));
@@ -336,8 +337,9 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
       if(mixer)host.dataset.animationTime=mixer.time.toFixed(3);
       portal?.update(filmProgress);
       mirrors?.update(overview.value);
-      renderer.render(scene, camera);
       const moving = Boolean(resolution.warming() && model) || animate || (!paused && (director?.moving() || (!director?.active() && !cinematic && (mode === 'walk' ? walk.needsUpdate() : orbitMoving))));
+      reusePond = readyNotified && moving && !resolution.full() && host.dataset.idle === 'false';
+      renderer.render(scene, camera);
       host.dataset.idle = String(!moving);
       host.dataset.resolution = resolution.warming() ? 'warming' : resolution.full() ? 'full' : 'balanced';
       // RAF and render() can return before queued GPU work completes. Measure
@@ -422,7 +424,7 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
     const light = compact || (device.deviceMemory ?? 8) <= 4 || !!device.connection?.saveData;
     const separate = Boolean(forestSky);
     const assetRoot = `/assets/showcases/${config.id}/${separate ? 'desktop-v6/' : ''}`;
-    const filename = separate ? `forest-${light ? 'mobile' : 'desktop'}-v7.gltf` : `${config.id}-${compact ? 'mobile' : 'desktop'}.glb`;
+    const filename = separate ? `forest-${light ? 'mobile' : 'desktop'}-v8.gltf` : `${config.id}-${compact ? 'mobile' : 'desktop'}.glb`;
     fetch(`${assetRoot}${filename}${config.assetVersion ?? ''}`, { signal: abort.signal })
       .then(response => { if (!response.ok) throw new Error('Missing showcase'); return response.arrayBuffer(); })
       .then(buffer => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, assetRoot))
@@ -508,7 +510,7 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
         } else reflection = createFloorReflection(compact);
         if (reflection) scene.add(reflection);
         if (forestSky && reflection) {
-          disposePondOcclusion = installForestPondOcclusion(reflection, gl, camera);
+          disposePondOcclusion = installForestPondOcclusion(reflection, gl, camera, () => reusePond);
           mirrors = createForestMirrors(compact,camera,reflection);
           scene.add(...mirrors.mirrors);
         }
