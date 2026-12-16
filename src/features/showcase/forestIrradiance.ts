@@ -16,8 +16,14 @@ export function installForestIrradiance(material: MeshStandardMaterial) {
         totalEmissiveRadiance *= emissiveColor.a;
       #endif
       totalEmissiveRadiance *= diffuseColor.rgb;`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        #ifdef USE_AOMAP
+          totalEmissiveRadiance *= ambientOcclusion;
+        #endif`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
       material.diffuseContribution = vec3(0.0);`);
+    // Three applies AO to indirect specular but the baked diffuse is in emission.
+    // Reuse its visibility sample for both day and night.
     // Day/night RGBM stores a per-texel multiplier in alpha, preserving dim
     // light beside bright fixtures. Legacy day JPEGs have opaque alpha.
     // Keep diffuseColor and material.diffuseColor: Three also uses the base

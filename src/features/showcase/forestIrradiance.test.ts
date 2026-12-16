@@ -40,6 +40,9 @@ describe('Forest irradiance delivery', () => {
     expect(disable).toBeLessThan(shader.indexOf('#include <lights_fragment_begin>'));
     expect(shader).toContain('totalDiffuse + totalSpecular + totalEmissiveRadiance');
     expect(shader).toContain('#include <normal_fragment_maps>');
+    expect(ShaderChunk.aomap_fragment).toContain('float ambientOcclusion');
+    expect(shader).toContain('totalEmissiveRadiance *= ambientOcclusion;');
+    expect(shader.indexOf('#include <aomap_fragment>')).toBeLessThan(shader.indexOf('totalEmissiveRadiance *= ambientOcclusion;'));
     expect(material.emissiveIntensity).toBe(.42);
     expect(material.roughness).toBe(.7);
   });

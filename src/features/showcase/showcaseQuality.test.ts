@@ -55,3 +55,23 @@ describe('showcase raster quality', () => {
     expect(policy.warming()).toBe(false);
   });
 });
+
+describe('Forest motion budget', () => {
+  it('keeps the lighter pass for slow calibration and recovers after sustained headroom', () => {
+    const policy = createShowcaseQuality(true);
+    for(const t of [0,50,100]) policy.sample(t,50,15,4);
+    expect(policy.full()).toBe(false);
+    for(let t=11000;t<12500;t+=16)policy.sample(t,16,8,4);
+    expect(policy.full()).toBe(false);
+    for(let t=12500;t<14000;t+=16)policy.sample(t,16,3,4);
+    expect(policy.full()).toBe(true);
+  });
+
+  it('responds to four slow walking frames but ignores a gap between visits', () => {
+    const policy = createShowcaseQuality(true);
+    for(const t of [0,16,32])policy.sample(t,16,4,4);
+    for(const t of [80,128,176,9000,9048,9096,9144])policy.sample(t,48,20,4);
+    expect(policy.full()).toBe(true);
+    expect(policy.sample(9192,48,20,4)).toBe(false);
+  });
+});

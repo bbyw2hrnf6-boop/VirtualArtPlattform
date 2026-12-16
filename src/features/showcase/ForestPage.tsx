@@ -39,8 +39,8 @@ export default function ForestPage(){
     <header className="obsidian__header"><a href="#/">LIEUVA <span>/ ARCHITECTURE</span></a><a href="#/">← Back to LIEUVA</a></header>
     <section ref={stage} className="obsidian__stage" aria-label="Forest Fold House preview" data-flight={flight.status}>
       <ShowcaseActions id="forest-fold-house" title="Forest Fold House" target={stage} />
-      {status!=='ready'&&<img className="obsidian__poster" src={`${asset}dusk-hd.webp`} alt="Two stone and oak wings joined by a glass bridge, overlooking a shallow woodland watercourt." fetchPriority="high"/>}
       {active&&<Suspense fallback={null}><Scene controlsRef={controls} onReady={ready} onError={failed} onRoom={setRoom} onArtwork={artwork} onMode={setMode} onTour={setTour} onFlight={setFlight}/></Suspense>}
+      {status!=='ready'&&<img className="obsidian__poster" src={`${asset}dusk-hd.webp`} alt="Two stone and oak wings joined by a glass bridge, overlooking a shallow woodland watercourt." fetchPriority="high"/>}
       {status!=='ready'&&<div className="obsidian__entrance">
         <p className="obsidian__eyebrow">A LIEUVA architecture showcase</p><h1>Forest Fold<br/>House.</h1>
         <p>Two wings. One glass bridge.<br/>A small home, folded into the woodland.</p>

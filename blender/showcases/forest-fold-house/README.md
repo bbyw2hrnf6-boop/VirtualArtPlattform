@@ -2,7 +2,34 @@
 
 Independent read-only showcase at `/#/showcase/forest-fold-house`. Both the homepage Architecture image and its action open this house. It is not a Studio template or Firebase publication. The source package is preserved in `source/`; its JSON dimensions take precedence over the illustrative AI images.
 
-## Current delivery: revision 6
+## Current delivery, revision 7
+
+Rebuild from the repository root with Node 22, meshoptimizer, sharp 0.34.5
+and Clang. Use `node blender/showcases/forest-fold-house/contact-geometry.mjs`,
+compile `contact.cpp` with C++17 and -O3, pipe `artifacts/forest-v7/geometry.bin`
+through that executable to `artifacts/forest-v7/contact.pgm`, then run
+`node blender/showcases/forest-fold-house/contact-package.cjs`. Version
+filenames before publishing any subsequent changes to immutable assets.
+
+The offline CPU pass traces 48 cosine-weighted rays per covered texel into
+the exported building, furniture and circulation geometry. Occlusion falls
+off quadratically over 32 cm. 6,169,060 texels across 20 charts yield
+296,114,880 rays. The shared visibility atlas (3840 × 3072 or 1920 × 1536)
+uses UV1 and KHR_texture_transform. Its 0.68 strength applies to indirect
+specular and baked irradiance. Day and night RGBM sources retain their original
+values and the static PCF sun covers vegetation and material highlights.
+
+The two manifests under desktop-v6 reuse the same 72,281,960-byte geometry.
+Desktop bundles seven texture buffers (146,270,605 bytes total with model and
+manifest). Mobile uses two (93,040,955 bytes total). The v6 mobile GLB was
+91,187,820 bytes including headers and JSON. New maps add a small download on
+mobile. Desktop keeps the 4K wood and stone and 2K interior charts, with
+lower-resolution secondary woodland maps. Procedural normal and albedo
+charts come from the original Blender PNG exports. Mobile retains 1K
+material maps. Packed texture delivery avoids one network request per image.
+No new images or models are loaded on the landing page.
+
+## Previous delivery, revision 6
 
 The reported lounge-wall posterization was reproduced in Day mode. The v5 JPEG
 irradiance was amplified by the room's ×64 HDR scale. `day_reprocess.py` denoises

@@ -28,9 +28,9 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       expect(errors).toEqual([]);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       const base='/assets/showcases/forest-fold-house/';
-      const paths:string[]=mobile?[`${base}forest-fold-house-mobile.glb?v=6`]:[];
-      if(!mobile){
-        const response=await request.get(`${base}desktop-v6/forest-fold-house-desktop.gltf`);
+      const paths:string[]=[];
+      {
+        const response=await request.get(`${base}desktop-v6/forest-${mobile?'mobile':'desktop'}-v7.gltf?v=7`);
         expect(response.ok()).toBe(true);
         const gltf=await response.json();
         expect(gltf.asset.version).toBe('2.0');
@@ -40,6 +40,8 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
           const material=gltf.materials[i];
           if(material.extras?.forest_irradiance!==true)continue;
           irradianceIndices.add(i);
+          expect(textureUv(material.occlusionTexture)).toBe(1);
+          expect(material.occlusionTexture.extensions.KHR_texture_transform.scale).toEqual([.2,.25]);
           expect(material.emissiveTexture,material.name).toBeDefined();
           expect(textureUv(material.emissiveTexture),material.name).toBe(1);
           const tiled=material.extras.forest_surface_tile_m!==undefined;
@@ -62,6 +64,8 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         // make requests. Embedded image bufferViews use the checked binary.
         for(const item of [...gltf.buffers,...gltf.images])if(item.uri)paths.push(`${base}desktop-v6/${item.uri}`);
         expect(paths.length).toBeGreaterThan(1);
+        expect(paths.length).toBeLessThanOrEqual(mobile?4:10);
+        expect(gltf.images.every((image:{bufferView?:number})=>image.bufferView!==undefined)).toBe(true);
       }
       await Promise.all(paths.map(async path=>{
         const response=await request.head(path);
@@ -105,7 +109,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(scene).toHaveAttribute('data-lighting','day');
       expect(nightRequests).toHaveLength(loadedNightRequests);
       expect(models).toHaveLength(1);
-      expect(models[0]).toContain(mobile?'forest-fold-house-mobile.glb?v=6':'desktop-v6/forest-fold-house-desktop.gltf?v=6');
+      expect(models[0]).toContain(`desktop-v6/forest-${mobile?'mobile':'desktop'}-v7.gltf?v=7`);
       const position=async()=> (await scene.getAttribute('data-position'))!.split(',').map(Number);
       expect((await position())[1]).toBeCloseTo(5.1,1);
       // Keep input active until the rendered camera responds. A fixed 350 ms

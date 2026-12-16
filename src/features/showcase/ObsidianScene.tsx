@@ -186,7 +186,10 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m);
       } });
       mats.forEach(m => { Object.values(m).forEach(v => { if (v instanceof THREE.Texture) textures.add(v); }); m.dispose(); });
-      textures.forEach(t => t.dispose());
+      textures.forEach(t => {
+        if (forestSky && typeof ImageBitmap !== 'undefined' && t.image instanceof ImageBitmap) t.image.close();
+        t.dispose();
+      });
     };
     let mixer: THREE.AnimationMixer | undefined, environment: THREE.WebGLRenderTarget | undefined;
     const environments = new Map<boolean, THREE.WebGLRenderTarget>();
@@ -268,7 +271,8 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
     });
     let animationTime = performance.now();
     let renderCost = 0, readyNotified = false;
-    const resolution = createShowcaseQuality();
+    let lastDraw = 0, movingTime = 0, movingFrames = 0;
+    const resolution = createShowcaseQuality(Boolean(forestSky));
     const balancedPixelRatio = () => Math.min(devicePixelRatio, 1, Math.sqrt(600_000 / Math.max(1, host.clientWidth * host.clientHeight)));
     // Forest already renders a second woodland view for the pond. Avoid
     // forced 1.5x supersampling on 1x displays; preserve native mobile detail.
@@ -291,6 +295,17 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
       // Include synchronous drawing as well as queued GPU latency. Measuring
       // only the next RAF wait misses software renderers that block render().
       // Idle time stays excluded; the same measurement applies to every device.
+      if (forestSky && readyNotified) {
+        // Local diagnostic only. Passive sampling must never wake an idle scene.
+        if (now-lastDraw < 250 && host.dataset.idle === 'false') {
+          movingTime += now-lastDraw;
+          if (++movingFrames === 20) {
+            host.dataset.movingFps = (20000/movingTime).toFixed(1);
+            movingTime = movingFrames = 0;
+          }
+        } else movingTime = movingFrames = 0;
+        lastDraw = now;
+      }
       if (model) {
         const workload = Math.max((fullPixelRatio() / balancedPixelRatio()) ** 2, reflection ? (fullReflectionSize / 512) ** 2 : 1);
         const change = resolution.sample(now, now - scheduledAt + renderCost, renderCost, workload);
@@ -401,9 +416,14 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
     motion.addEventListener('change', schedule);
     window.addEventListener('blur', windowBlur); document.addEventListener('visibilitychange', visibility);
     const abort = new AbortController();
-    const separate = config.architecture && !compact;
+    // Both forest tiers share the exact meshopt geometry. Keep the 4K set
+    // off memory-constrained desktops and honour the browser's data saver.
+    const device = navigator as Navigator & {deviceMemory?:number; connection?:{saveData?:boolean}};
+    const light = compact || (device.deviceMemory ?? 8) <= 4 || !!device.connection?.saveData;
+    const separate = Boolean(forestSky);
     const assetRoot = `/assets/showcases/${config.id}/${separate ? 'desktop-v6/' : ''}`;
-    fetch(`${assetRoot}${config.id}-${compact ? 'mobile' : 'desktop'}.${separate ? 'gltf' : 'glb'}${config.assetVersion ?? ''}`, { signal: abort.signal })
+    const filename = separate ? `forest-${light ? 'mobile' : 'desktop'}-v7.gltf` : `${config.id}-${compact ? 'mobile' : 'desktop'}.glb`;
+    fetch(`${assetRoot}${filename}${config.assetVersion ?? ''}`, { signal: abort.signal })
       .then(response => { if (!response.ok) throw new Error('Missing showcase'); return response.arrayBuffer(); })
       .then(buffer => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, assetRoot))
       .then(gltf => {
@@ -426,7 +446,9 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
           // anisotropy afterwards needs a texture re-upload; raster adaptation
           // should never repeatedly re-upload the house's large material set.
           Object.values(material).forEach(value => {
-            if (value instanceof THREE.Texture) value.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+            if (value instanceof THREE.Texture) value.anisotropy = Math.min(
+              forestSky ? light ? 4 : material.userData.forest_surface_tile_m ? 12 : 6 : 16,
+              renderer.capabilities.getMaxAnisotropy());
           });
           if (config.architecture && material instanceof THREE.MeshStandardMaterial) {
             installForestIrradiance(material);
@@ -435,19 +457,24 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
           // Cut roofs, glazing and coves together; retain full-height sculptures.
           if (!config.architecture && (!config.sculpture || !artworkMaterials.has(material))) installOverviewCutaway(material, overview, config.sculpture ? 1 : undefined);
         });
-        if (forestSky) forestNight = createForestNight([...materials].filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial), compact);
+        if (forestSky) forestNight = createForestNight([...materials].filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial), light);
         scene.add(model);
         if (config.architecture) {
           renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
           model.traverse(o=>{if(o instanceof THREE.Mesh){
             const ms=Array.isArray(o.material)?o.material:[o.material];
-            o.castShadow=!ms.some(m=>m.transparent);o.receiveShadow=!o.userData.baked_diffuse;
+            // Draw opaque architecture before cutout leaves for early depth rejection.
+            if (ms.some(m=>m.alphaTest>0)) o.renderOrder=1;
+            o.castShadow=!ms.some(m=>m.transparent);
+            // Baked diffuse is independent of the sun. Shadow live specular
+            // as well, so highlights cannot shine through a roof or wall.
+            o.receiveShadow=true;
             if(config.id==='forest-fold-house')prepareForestWater(o);
           }});
           architecturalSky=new THREE.HemisphereLight('#e4edf1','#333b28',.85);scene.add(architecturalSky);
           // Same source direction as the Blender afternoon: Z-up to Y-up.
           architecturalSun = new THREE.DirectionalLight('#ffebc5',3);architecturalSun.position.set(-14,15,16);
-          architecturalSun.castShadow=true;architecturalSun.shadow.mapSize.set(compact?2048:4096,compact?2048:4096);architecturalSun.shadow.camera.left=-24;architecturalSun.shadow.camera.right=24;architecturalSun.shadow.camera.top=24;architecturalSun.shadow.camera.bottom=-24;architecturalSun.shadow.camera.far=100;architecturalSun.shadow.normalBias=.012;scene.add(architecturalSun);
+          architecturalSun.castShadow=true;architecturalSun.shadow.mapSize.set(compact?2048:4096,compact?2048:4096);architecturalSun.shadow.camera.left=-24;architecturalSun.shadow.camera.right=24;architecturalSun.shadow.camera.top=24;architecturalSun.shadow.camera.bottom=-24;architecturalSun.shadow.camera.far=100;architecturalSun.shadow.normalBias=.012;architecturalSun.shadow.radius=1.6;scene.add(architecturalSun);
           architecturalSun.shadow.camera.updateProjectionMatrix();
           // Static house/woodland: render this detailed map once, not on each
           // walking frame. Camera movement does not change sun-space shadows.
@@ -485,6 +512,7 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
           mirrors = createForestMirrors(compact,camera,reflection);
           scene.add(...mirrors.mirrors);
         }
+        quality(false);
         if (forestSky) {
           // First pond view otherwise links/uploads on the visitor's first turn
           // toward the courtyard. Warm the real reflection while still loading.
@@ -494,7 +522,6 @@ export default function ObsidianScene({ controlsRef, onReady, onError, onRoom, o
           warmCamera.updateMatrixWorld();
           renderer.render(scene, warmCamera);
         }
-        quality(false);
         walk.setEnabled(!cinematic); schedule();
       }).catch(error => { if (!disposed && error.name !== 'AbortError') onError(); });
     return () => {

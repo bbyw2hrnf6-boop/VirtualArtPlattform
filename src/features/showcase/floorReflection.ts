@@ -39,6 +39,13 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
           vec3 eye = normalize(cameraPosition - floorWorld);
           float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
           float polish = .5 + .5 * sin(floorWorld.x * 3.7 + sin(floorWorld.z * 2.1)) * sin(floorWorld.z * 4.3);
+          if (water) {
+            // Wind ripples in metres, attenuated below the pixel footprint.
+            vec2 p = floorWorld.xz;
+            float fade = 1.0 - smoothstep(.015, .09, length(fwidth(p)));
+            uv += fade * vec2(sin(dot(p, vec2(19.,7.)) + polish * 3.),
+                              sin(dot(p, vec2(5.,33.)) + sin(p.x * 9.))) * vec2(.0007,.00135);
+          }
           vec2 radius = texel * mix(2.0, 5.0, grazing) * mix(.8, 1.2, polish);
           vec3 light = texture2D(tDiffuse, uv).rgb * .28;
           light += texture2D(tDiffuse, uv + vec2(radius.x, 0.0)).rgb * .12;
