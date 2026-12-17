@@ -18,7 +18,10 @@
 .obsidian__entrance h1 { font:clamp(76px,10vw,155px)/.98 Instrument,serif; font-weight:400; margin:16px 0 20px; }
 .obsidian__entrance>p:not(.obsidian__eyebrow) { font-size:16px; line-height:1.7; max-width:450px; }
 .obsidian__enter { background:#e8ebda; color:#151611!important; border:0; padding:18px 28px; min-height:54px; margin:20px 0 4px; }
-.obsidian__enter:disabled { cursor:wait; opacity:.8; }
+.obsidian__progress { display:grid; grid-template-columns:1fr 5ch; align-items:center; gap:10px; text-align:right; font-size:20px; font-variant-numeric:tabular-nums; width:min(340px,100%); min-height:56px; margin:20px 0 4px; }
+.obsidian__progress span { height:4px; background:#ffffff40; }
+.obsidian__progress i { display:block; height:100%; background:#e8ebba; }
+@media(prefers-reduced-motion:no-preference) { .forest-house .obsidian__progress { margin-top:64px; } }
 .obsidian__entrance .obsidian__status { font-size:12px!important; color:#d0cbbd; min-height:24px; }
 .obsidian__entrance>a { padding:12px 0; font-size:13px; }
 .obsidian__scene { position:absolute; inset:0; touch-action:none; cursor:grab; }
@@ -59,16 +62,16 @@
 .obsidian__art-dialog p { font-size:12px; color:#b6b3a5; }
 .obsidian__close { position:absolute; right:12px; top:12px; width:48px; height:48px; font-size:30px!important; background:#181811; border:1px solid #878470; }
 @media(max-width:700px) {
-  .obsidian__header { height:64px; padding:0 18px; }.obsidian__header span { display:none; }.obsidian__header a:last-child { font-size:11px; }
+  .obsidian__header { height:64px; padding:0 18px; }.obsidian__header span,.obsidian__room-label span { display:none; }.obsidian__header a:last-child { font-size:11px; }
   .obsidian__stage { height:calc(100svh - 64px); min-height:560px; }.obsidian__poster { object-position:40% center; }
   .showcase-utilities { top:12px; right:12px; gap:6px; }.obsidian .showcase-utilities .space-share__trigger,.obsidian .showcase-utilities .viewer-fullscreen { padding:0 10px; font-size:10px; }
   .obsidian .showcase-utilities .space-share__panel { top:calc(64px + env(safe-area-inset-top)); right:12px; width:min(360px,calc(100vw - 24px)); }
   .obsidian__entrance { padding:28px 24px; }.obsidian__entrance h1 { font-size:clamp(60px,19vw,82px); }.obsidian__entrance>p:not(.obsidian__eyebrow) { font-size:14px; }
-  .obsidian__room-label { top:12px; left:12px; padding:12px 16px; }.obsidian__room-label h1 { font-size:28px; }
+  .obsidian__room-label { top:12px; left:12px; padding:10px; max-width:calc(100% - 220px); }.obsidian__room-label h1 { margin:0; font-size:22px; }
   .obsidian .visitor-controls { top:auto; bottom:max(8px,env(safe-area-inset-bottom)); right:8px; width:calc(100% - 16px); grid-template-columns:1fr; }
-  .obsidian__room-picker { top:108px; left:12px; }
-  .forest-house__lighting { top:178px; left:12px; }
-  .obsidian__room-picker select { max-width:210px; }
+  .obsidian__room-picker { top:86px; left:12px; }
+  .forest-house__lighting { top:156px; left:12px; }
+  .obsidian__room-picker select { max-width:min(210px,60vw); }
   .obsidian__scene .walk-preferences { top:76px; right:12px; }
   .obsidian__zoom { right:12px; bottom:112px; }
   .obsidian__collection { padding:60px 22px 30px; }.obsidian__collection h2 { font-size:48px; }.obsidian__art-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 14px; }.obsidian__art-grid img { height:220px; padding:8px; }.obsidian__art-grid span { font-size:23px; }.obsidian__collection footer { display:block; }

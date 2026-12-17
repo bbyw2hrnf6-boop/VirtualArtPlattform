@@ -35,6 +35,7 @@ export function createFirstPersonWalk(
         onUserIntent?.();
         return;
       }
+      resumeIfIdle();
       // Looking remains independent of a floor route. Only manual translation
       // replaces that route, so visitors can inspect art while walking to it.
       if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(event.code)) destinations = [];
@@ -67,6 +68,7 @@ export function createFirstPersonWalk(
     camera.updateProjectionMatrix();
   }) : undefined;
   const changeFov = (value: number) => {
+    resumeIfIdle();
     targetFov = preferences ? clampWalkFov(value) : THREE.MathUtils.clamp(value, 40, 72);
     preferences?.setFov(targetFov);
   };
@@ -175,6 +177,15 @@ export function createFirstPersonWalk(
   const desired = new THREE.Vector3();
   const velocity = new THREE.Vector3();
   const previous = new THREE.Vector3();
+  const needsUpdate = () => Math.abs(camera.fov - targetFov) > .001 || (enabled && (
+    keys.size > 0 || touchForward !== 0 || touchStrafe !== 0 ||
+    destinations.length > 0 || velocity.lengthSq() > .000001
+  ));
+  // Demand-rendered scenes stop calling update at rest. Start the clock at
+  // the first new input, preserving elapsed time for ongoing motion and easing.
+  const resumeIfIdle = () => {
+    if (!needsUpdate()) previousTime = performance.now();
+  };
   const advance = (delta: number, elapsed: number) => {
     if (!enabled) return;
     const turnDirection =
@@ -299,6 +310,7 @@ export function createFirstPersonWalk(
     if (!value) destinations = [];
   };
   const setTouchMovement = (direction?: "forward" | "backward" | "left" | "right") => {
+    if (direction && enabled) resumeIfIdle();
     touchForward = direction === "forward" ? 1 : direction === "backward" ? -1 : 0;
     touchStrafe = direction === "right" ? 1 : direction === "left" ? -1 : 0;
     if (!direction || !enabled) return;
@@ -332,12 +344,7 @@ export function createFirstPersonWalk(
     consumeClick,
     destination: () => destinations.at(-1)?.clone(),
     hasDestination: () => destinations.length > 0,
-    // Demand-rendered visitors need the same easing as the continuously drawn
-    // Studio scene, including the final braking and FOV interpolation frames.
-    needsUpdate: () => Math.abs(camera.fov - targetFov) > .001 || (enabled && (
-      keys.size > 0 || touchForward !== 0 || touchStrafe !== 0 ||
-      destinations.length > 0 || velocity.lengthSq() > .000001
-    )),
+    needsUpdate,
     dispose: () => {
       preferences?.dispose();
       canvas.removeEventListener("keydown", keyDown);

@@ -7,7 +7,7 @@ import type { TourStop } from './showcaseFlights';
 type Navigation = { findPath: (from: Vector3, to: Vector3) => Vector3[] | null };
 type Options = {
   camera: PerspectiveCamera; navigation: Navigation; stops: TourStop[];
-  flight: CameraFlight; world: CameraFlight; reduced: () => boolean;
+  flight: CameraFlight; world?: CameraFlight; reduced: () => boolean;
   acquire: () => void; release: () => void; schedule: () => void;
   onTour?: (state: VisitorTourState) => void; onFlight?: (state: VisitorTourState) => void;
 };
@@ -99,6 +99,7 @@ export function createShowcaseDirector(o: Options) {
       applyFlight(o.camera,o.flight,0); publish(last,true);o.schedule();
     },
     seekWorld(progress: number) {
+      if (!o.world) return;
       if (kind !== 'world') { if (kind) finish(); o.acquire(); kind='world'; }
       applyFlight(o.camera,o.world,progress); o.schedule();
     },

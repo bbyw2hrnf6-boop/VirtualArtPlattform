@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
-/** Skip hidden captures. During continuous motion, the balanced renderer
+/** Skip hidden captures. During continuous motion, the renderer
  * can reproject the last planar capture for one frame using its own matrix. */
 export function installForestPondOcclusion(
   pond: THREE.Mesh,
   gl: WebGL2RenderingContext,
   mainCamera: THREE.Camera,
   reuse: () => boolean = () => false,
+  settled: () => boolean = () => false,
 ): () => void {
   if (!gl.createQuery || !gl.beginQuery || !gl.getQueryParameter) return () => {};
   const before = pond.onBeforeRender;
@@ -23,7 +24,9 @@ export function installForestPondOcclusion(
       visible = Boolean(gl.getQueryParameter(query, gl.QUERY_RESULT));
       gl.deleteQuery(query);
     }
-    const refresh = visible && (!captured || !reuse());
+    // A previous room's occlusion result cannot predict a camera jump.
+    // Always give a stationary visitor a fresh capture, even on a single draw.
+    const refresh = settled() || (visible && (!captured || !reuse()));
     if (refresh) before.apply(this, args);
     captured = refresh;
     // The pond is transparent and renders after opaque walls/floors. Its depth
@@ -36,7 +39,7 @@ export function installForestPondOcclusion(
     } else if (!visible) {
       // A failed query must never leave a permanently stale visible pond.
       visible = true;
-      before.apply(this, args);
+      if (!refresh) before.apply(this, args);
     }
   };
   pond.onAfterRender = function (...args) {

@@ -30,7 +30,8 @@ not published Studio Spaces; do not route them through gallery IDs or ACLs.
 Entering Obsidian or Sculpture Pavilion starts a **26/28-second opening flight**
 once their scene is ready. Pause, scrub or Exit flight stays available; direct
 camera input cancels the film. Reduced motion enters free Walk without autoplay.
-Forest offers an optional **38-second flight**, approaching the real upper entry, visiting the glass bridge/studio,
+Forest offers an optional **38-second flight** over the clearing and planted
+roof, approaching the real upper entry, visiting the glass bridge/studio,
 descending the U stair and crossing both ground-floor doorways before the garden
 reveal. It avoids the former cuts through walls and slabs and widens interior FOV.
 
@@ -62,20 +63,33 @@ Sources, shot timing, sound synthesis and encoding instructions live in
 
 ## Loading and quality
 
-The homepage film requires no WebGL context. Standalone showcase pages load a
-single scene after entry and retain their existing disposal/readiness boundary.
-Scene disposal releases geometries, textures and renderer; readiness waits for
-shader warm-up draws. Loading retains a poster, failure retains the showcase cards,
-and reduced motion keeps a still preview without automatic motion.
+Only explicit entry loads the viewer and its model. `ShowcaseStage` keeps the
+poster visible during transfer and image decode (0–86%), GPU texture upload,
+environment filtering and warm-up views (87–99%). The last GPU fence must
+complete and 100% must paint and remain readable for 100 ms before Walk or
+the opening flight takes over.
+A failed transfer, decode or context offers retry from the poster. Leaving
+cancels the request and disposes textures, geometry and render targets.
+The model's virtual meshopt buffers are excluded from download progress.
+Compressed and chunked GLBs report their decoded byte count from the GLB header.
+
+The Pavilion uses one offline Cycles HDR panorama per gallery. Bronze, ash,
+glass and the kinetic sculpture receive their own room's reflections. A warm
+key and cool rim shape live materials. Nine surfaces with complete baked
+transport use an unlit pass. Refraction and the animated room are warmed before
+entry. The house uses one courtyard panorama for each lighting state. The
+small reflection atlases load alongside each model. Missing panoramas fall
+back to local capture. M08 uses one front-facing Fresnel pass per pane.
 
 The raster adapts to sustained slow frames and can recover after a cooldown and
 sustained fast visitor-driven frames. It never renders idle frames to probe for
 recovery. Texture filtering is set before the first upload and stays fixed while
-raster/reflection sizes adapt. Forest materials marked `forest_irradiance` combine
+raster/reflection sizes adapt. Cutout foliage uses 2× anisotropy for overlapping
+leaves. Tiled scans retain up to 12×. Forest materials marked `forest_irradiance` combine
 their separate baked irradiance and tiled albedo in linear space, keeping live
 specular highlights without adding a second diffuse-light contribution. Original
 combined bakes and other showcases retain their existing material behavior.
-Forest's Day/Night control atomically swaps twenty source-matched irradiance
+Forest's Day/Night control atomically swaps twenty source-matched 1K irradiance
 RGBM lightmaps in lossless WebP loaded only on the first Night request; existing GPU texture allocations
 are reused, while loading failure leaves the current view intact. Sky, exposure
 and one cached environment per state follow the same switch. Bathroom mirrors
@@ -93,33 +107,31 @@ not physical refraction or a change to the Blender water.
 Only the Forest pond uses a water Fresnel curve and mip-filtered planar target
 to reduce distant foliage aliasing in its reflection. Other showcase floors
 retain their original stone response and render-target filtering.
-Revision 8 shares the v6 meshopt stream and new distance-graded grove
-between both Forest tiers. In balanced mode the pond can reuse one projected
+Revision 9 shares a spatially instanced woodland and building stream across
+both Forest tiers. Near and distant blade contours are fixed at export. The pond can reuse one projected
 capture between moving frames. Stationary views refresh visible reflections.
 Night textures load four at a time and retry individual failed transfers once. The mobile
-material set also serves data saver and desktops reporting at most 4 GiB.
+material set also serves Data Saver, reported 2G/3G connections and desktops
+reporting at most 4 GiB.
 Both tiers carry a single contact atlas on UV1. Its twenty transforms follow
 the Cycles lighting groups and apply in both daylight and night mode. The
 first three gallery views are offline Cycles renders. For measurements see
 [`blender/showcases/forest-fold-house`](../../../blender/showcases/forest-fold-house/README.md).
-The house reduces raster and reflection costs after four consecutive frames
-above 36 ms. The local movingFps attribute reports 20-frame windows during
-motion. No performance samples are transmitted.
-Forest no longer forces 1.5× supersampling on 1× desktop displays, and caps
-desktop DPR at 1.5. Its mip-filtered pond pass uses 1024 px desktop / 512 px
-mobile instead of 2048 / 1024; mirror and other showcase settings are unchanged.
+Both detailed scenes adapt after four consecutive frames above 26 ms.
+On mobile and above one million CSS pixels on desktop the house's opening
+flight starts at the balanced resolution and holds off on upscaling during
+the flight. Its compact high-density raster is capped at DPR 1.5 and 750k pixels.
+This keeps canvas and pond target reallocation out of the approach. The
+local movingFps attribute reports 20-frame windows. No measurements leave
+the device. Desktop DPR is capped at 1.25, mobile at 2. Full planar targets
+are 1024 px desktop and 512 px mobile. On high-density screens the house
+spends the multisampling budget on raster detail instead. The Pavilion scales its refraction
+buffer separately. Hovering over a still view does not schedule frames.
+Input after a pause starts a fresh movement interval in first-person Walk.
 
-Standalone flights use the existing full-detail assets, reflections and GPU calibration.
-The film derives from retained Blender masters and additional views of the existing
-Obsidian scene; it does not replace runtime geometry or materials. The original
-cinematic allowance is **8 KB gzip JS and 2 KB gzip CSS**.
-Automatic gallery entries and matched world-space portals add **2 KB gzip JS**;
-next-world GPU warm-up adds a documented 256 B aggregate allowance (626,512 B).
-Forest's true night delivery, skies, foliage and mirrors add 4 KiB to that
-aggregate ceiling (630,608 B); the production fixture measures 629,684 B.
-Entry, largest lazy chunk, CSS, Studio assets and quality settings remain fixed.
-Retired Coming Soon compositions are removed, saving about 500 B gzip CSS. Entry, largest-chunk, Studio-asset and product-target
-budgets are unchanged; see `scripts/lib/performance-budgets.mjs`.
+Standalone flights retain their authored cameras. Only offline authoring
+needs world portal keyframes. Production size ceilings are maintained in
+`scripts/lib/performance-budgets.mjs`.
 
 Direction references: [DJI Cine mode](https://repair.dji.com/help/content?customId=01700006544&lang=en&paperDocType=ARTICLE&re=US&spaceId=17)
 informs gentler acceleration, braking and rotation; [Three.js curve sampling](https://threejs.org/docs/pages/Curve.html)

@@ -35,6 +35,12 @@ export default defineConfig(({ command }) => ({
             test: /node_modules[\\/]three[\\/]/,
             includeDependenciesRecursively: false,
           }, {
+            // Fetch the three small scene adapters with their common renderer
+            // on entry, without pulling the 3D runtime into any poster page.
+            name: 'showcase-3d',
+            test: /src[\\/]features[\\/]showcase[\\/](?:\w+Scene\.tsx|(?:cameraFlight|floorReflection|forest(?!Rooms)\w+|navigation|pavilion\w+|showcase(?!Load)\w+)\.ts|forest-colliders\.json)$/,
+            includeDependenciesRecursively: false,
+          }, {
             name: 'firebase',
             test: /node_modules[\\/](?:@firebase|firebase)[\\/]|src[\\/]services[\\/](?:firebase|accountService)\.ts$/,
             // Shared public helpers imported by accountService must stay in the

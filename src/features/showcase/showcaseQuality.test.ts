@@ -57,6 +57,14 @@ describe('showcase raster quality', () => {
 });
 
 describe('Forest motion budget', () => {
+  it('holds a stable opening-flight raster then allows normal walk recovery', () => {
+    const policy = createShowcaseQuality(true);
+    for (let t = 0; t < 38_000; t += 16) policy.sample(t, 16, 3, 4, false);
+    expect(policy.full()).toBe(false);
+    for (let t = 38_000; t < 39_000; t += 16) policy.sample(t, 16, 3, 4);
+    expect(policy.full()).toBe(true);
+  });
+
   it('keeps the lighter pass for slow calibration and recovers after sustained headroom', () => {
     const policy = createShowcaseQuality(true);
     for(const t of [0,50,100]) policy.sample(t,50,15,4);

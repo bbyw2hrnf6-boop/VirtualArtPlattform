@@ -64,8 +64,10 @@ more space between UV islands before linear-light denoising, so bright exterior
 islands cannot contaminate small interior reveals. `atlas_edges.py` then filters
 only the 32 px architecture-island boundary in linear light and rebuilds padding
 from those filtered texels. This removes residual denoiser boundary grain without
-blurring whole walls or processing artwork. A/C floors retain 4K maps
-and furniture 1K; mobile caps floors at 2K and other maps at 1K. Architecture and furniture retain authored tessellation. Sculptures
+blurring whole walls or processing artwork. A/C floor masters retain 4K maps.
+Desktop revision 3 delivers architecture and floors at 2K and furniture at 1K.
+Mobile caps floors at 2K and other maps at 1K. Architecture and furniture
+retain authored tessellation. Sculptures
 retain independent baked albedo/normal maps and PBR metallic or transmission
 shaders. S01/S02/S03/S05 are rebaked at 4096² with more source geometry retained.
 Desktop keeps 4K normals and delivers low-frequency colour at 2K; mobile uses
@@ -75,29 +77,57 @@ texture alignment. Compression reduces transfer without
 replacing the high-resolution Blender source. Never simplify a baked atlas mesh
 without rebaking its changed UVs.
 
-The shared viewer captures one local environment probe on entry, adds runtime
-sculpture lighting and one softened planar reflection over the exact floor mesh.
-Glass refraction and reflective roughness are browser approximations; diffuse
-shadows are baked in the sculpture's rest pose, so they do not dynamically track
-the animated wings/legs. This is an intentional limitation of the showcase.
-The viewer starts with two bounded calibration frames (at most 600,000
-canvas pixels, a 512 px reflection and 4× anisotropy). Fast frame delivery
-restores the full desktop/mobile DPR, 2K/1K reflections and up to 16× anisotropy.
-Slow devices retain that bounded raster workload, with original texture sources
-unchanged. Calibration and later checks include synchronous rendering plus queued frame
-latency. Two later frames exceeding 150 ms also activate this fallback; idle
-time is excluded. Measuring only RAF wait misses blocking software-GPU draws.
-Idle time is excluded from the measurement; there is no CI/device-name shortcut. Asset bytes, triangle counts, animation count, checksums and decoded RGBA
-texture estimates (including mipmaps, excluding framebuffers/temporary decode)
-are recorded in [asset-manifest.json](./asset-manifest.json). Delivery is 11.06 MB
-desktop / 6.49 MB mobile, with 748,883 triangles and approximately 901 / 149 MiB
-decoded textures respectively. The desktop increase from 453 MiB is intentional:
-three architecture maps and four sculpture normal maps now use 4K. Mobile texture
-memory stays at its previous level; its geometry shares the finer sculpture meshes.
-The changed assets use a `?v=2` URL revision to invalidate immutable CDN/browser
-caches. The separate route
-adds an explicit 3 KB to the aggregate compressed-JS allowance (610 KB). Entry,
-largest-lazy-chunk, CSS and Studio asset ceilings remain unchanged.
+The bronze, glass and kinetic pieces reflect the lighting of their own rooms.
+The viewer loads three local HDR panoramas in one 140,206 B `probes-v1.webp`
+after explicit entry. Cycles rendered each 1024 × 512 panorama with a
+192-sample ceiling and denoising in a temporary scene copy. The camera sits
+inside Tidal Bronze, Aerial Bloom or Gentle Engine. All artworks are absent from
+that copy to prevent baked self-reflections. Other atrium works share its probe.
+If the optional panoramas cannot load, the viewer can capture the atrium locally.
+
+`pack-probes.mjs` filters 2 × 2 pixels in linear light and stacks the 512 × 256
+results in A/B/C order. Each strip runs from floor to ceiling with +X at the
+horizontal centre. Opaque logarithmic RGB preserves skylights through the
+browser canvas. WebP stores those codes losslessly. The packer checks decoded
+bytes and radiance, and the viewer reconstructs linear half-float textures
+before roughness filtering. Peak channel values of 16.23, 9.43 and 28.74 fit
+the encoding without clipping. Mean radiance changed by less than 0.01% in
+each room. Bump the filename before shipping a changed immutable panorama.
+
+The floor has a separate planar reflection aligned with the exact floor mesh.
+Glass and roughness remain real-time approximations. The wings and legs
+retain rest-pose diffuse shadows from the Cycles bake. The
+[shared viewer](../../../src/features/showcase/README.md) calibrates drawing
+resolution before entry, then adapts it to sustained movement. Static views
+do not initiate a quality-probing loop.
+
+## Desktop and mobile delivery, revision 3
+
+`sculpture-pavilion-desktop-v3.glb` uses five smaller room lighting maps
+(A/B/C architecture and A/C floors). The packer filters the original Cycles
+PNGs in linear light with Lanczos3 and encodes the result at JPEG quality 94
+with 4:4:4 colour. Close-up floor or wall details may be softer. The other
+14 embedded images, including every sculpture map, and the complete meshopt
+geometry and animation stream remain byte-identical. Both devices retain
+748,883 triangles, all five works and ten animation clips.
+
+Rooted Silence gains soft occlusion on the ivory surface. The offline baker
+casts 192 cosine-weighted rays per vertex against the delivered sculpture
+and atrium furniture, including the plinth. Visibility fades over 57 cm and
+preserves at least 35% of the diffuse base colour in deep creases. The
+47,299 vertex samples use normalized RGB `COLOR_0` on the limestone alone.
+The sparse flat disk beneath the roots limits fine contact detail on the
+receiving surface. The packer verifies identical geometry and transforms
+across devices before sharing the same 78,917-byte meshopt colour stream.
+
+The desktop GLB shrinks from 11,061,776 to 10,484,224 bytes. Estimated
+RGBA texture storage including mipmaps falls from 901.3 to 581.3 MiB.
+`sculpture-pavilion-mobile-v3.glb` grows from 6,493,524 to 6,572,772 bytes
+and keeps all mobile textures (149.3 MiB). These estimates exclude decode
+buffers, environment probes and framebuffers. The
+[original asset report](./asset-manifest.json) records the source GLBs.
+Versioned filenames allow fresh delivery while retaining the originals
+locally for reproducible packaging.
 
 ## Visitor behavior
 
@@ -121,7 +151,33 @@ iOS/Android GPU memory, thermal behavior or sustained frame rate.
 
 ## Reproduce
 
-Use Blender 5.2 LTS and a Python environment with Pillow, Shapely, NumPy and SciPy. Run from
+To refresh only the reflection probes, open `sculpture-pavilion.blend` in
+Blender 5.2 LTS. In the Scripting workspace, open `probes.py` and run it once.
+This writes three scene-linear OpenEXR files to `artifacts/forest-v9/` without
+saving the Blender file. From the repository root, use Node 22 with the
+build-time package `sharp@0.34.5` available to Node.
+
+```sh
+node blender/showcases/sculpture-pavilion/pack-probes.mjs
+```
+
+To rebuild the browser derivatives from the retained GLBs and Cycles
+masters, use Clang, the same Node and sharp versions, and the locked
+`meshoptimizer` dependency. The packer checks compressed geometry,
+animation and unchanged image payloads before writing either file.
+
+```sh
+mkdir -p artifacts/pavilion-probes
+clang++ -O3 -std=c++17 blender/showcases/sculpture-pavilion/ivory.cpp -o artifacts/pavilion-probes/ivory
+node blender/showcases/sculpture-pavilion/pack-desktop.mjs
+```
+
+On the authoring Mac the default SDK 27 stubs were newer than Clang 21's
+linker. Adding `-isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk -mmacosx-version-min=26.0`
+to the compile command selects the matching installed SDK.
+
+For the complete rebuild, compile the tracer above and use Blender 5.2 LTS
+with a Python environment containing Pillow, Shapely, NumPy and SciPy. Run from
 the repository root, with one GPU job at a time on a 16 GB Mac:
 
 ```sh
@@ -132,6 +188,7 @@ python3 blender/showcases/sculpture-pavilion/prepare_plan.py
 /Applications/Blender.app/Contents/MacOS/Blender -b blender/showcases/sculpture-pavilion/sculpture-pavilion.blend --python-exit-code 1 --python blender/showcases/sculpture-pavilion/export.py
 /Applications/Blender.app/Contents/MacOS/Blender -b blender/showcases/sculpture-pavilion/sculpture-runtime.blend --python-exit-code 1 --python blender/showcases/sculpture-pavilion/polish.py -- --image-python /absolute/path/to/python
 sh blender/showcases/sculpture-pavilion/compress.sh
+node blender/showcases/sculpture-pavilion/pack-desktop.mjs
 python3 blender/showcases/sculpture-pavilion/prepare_images.py
 python3 blender/showcases/sculpture-pavilion/manifest.py
 ```

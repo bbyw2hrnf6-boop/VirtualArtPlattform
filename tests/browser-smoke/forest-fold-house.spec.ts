@@ -1,4 +1,5 @@
 import { test,expect } from '@playwright/test';
+import { watchShowcaseProgress } from './showcase-progress';
 
 for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
   test.describe(`Forest Fold House ${viewport.width}`,()=>{
@@ -30,7 +31,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       const base='/assets/showcases/forest-fold-house/';
       const paths:string[]=[];
       {
-        const response=await request.get(`${base}desktop-v6/forest-${mobile?'mobile':'desktop'}-v8.gltf?v=8`);
+        const response=await request.get(`${base}desktop-v6/forest-${mobile?'mobile':'desktop'}-v9.gltf?v=9`);
         expect(response.ok()).toBe(true);
         const gltf=await response.json();
         expect(gltf.asset.version).toBe('2.0');
@@ -63,7 +64,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         // Meshopt's virtual fallback buffer has no URI; only external files
         // make requests. Embedded image bufferViews use the checked binary.
         for(const item of [...gltf.buffers,...gltf.images])if(item.uri)paths.push(`${base}desktop-v6/${item.uri}`);
-        expect(paths).toContain(`${base}desktop-v6/grove-v8.bin`);
+        expect(paths).toContain(`${base}desktop-v6/woodland-v9.bin`);
         expect(paths.length).toBeGreaterThan(1);
         expect(paths.length).toBeLessThanOrEqual(mobile?4:9);
         expect(gltf.images.every((image:{bufferView?:number})=>image.bufferView!==undefined)).toBe(true);
@@ -86,9 +87,12 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(page.getByRole('heading',{name:'Forest Fold House.'})).toBeVisible();
       expect(models).toHaveLength(0);
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
+      const checkProgress = await watchShowcaseProgress(page);
       await page.getByRole('button',{name:'Enter the house'}).click();
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
       await expect(scene).toHaveAttribute('data-ready','true',{timeout:90_000});
+      await expect(page.getByLabel('House room')).toBeVisible();
+      await checkProgress();
       await expect(scene).toHaveAttribute('data-idle','true');
       expect(nightRequests).toEqual([]);
       // A missing optional light study must leave the current day view intact
@@ -110,7 +114,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(scene).toHaveAttribute('data-lighting','day');
       expect(nightRequests).toHaveLength(loadedNightRequests);
       expect(models).toHaveLength(1);
-      expect(models[0]).toContain(`desktop-v6/forest-${mobile?'mobile':'desktop'}-v8.gltf?v=8`);
+      expect(models[0]).toContain(`desktop-v6/forest-${mobile?'mobile':'desktop'}-v9.gltf?v=9`);
       const position=async()=> (await scene.getAttribute('data-position'))!.split(',').map(Number);
       expect((await position())[1]).toBeCloseTo(5.1,1);
       // Keep input active until the rendered camera responds. A fixed 350 ms

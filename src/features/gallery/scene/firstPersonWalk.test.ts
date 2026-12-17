@@ -29,7 +29,8 @@ function harness(collision?: (next: THREE.Vector3, previous: THREE.Vector3) => v
     canvas.dispatchEvent(e); return e;
   };
   const frames = (count: number, milliseconds = 1000 / 60) => { for (let i = 0; i < count; i++) { now += milliseconds; walk.update(); } };
-  return { canvas, camera, walk, event, frames, onIntent, onEscape };
+  const elapse = (milliseconds: number) => { now += milliseconds; };
+  return { canvas, camera, walk, event, frames, elapse, onIntent, onEscape };
 }
 
 describe('shared first-person visitor movement', () => {
@@ -119,6 +120,46 @@ describe('shared first-person visitor movement', () => {
     walk.dispose();
     event('keydown', { code: 'KeyW' });
     expect(walk.needsUpdate()).toBe(false);
+  });
+
+  it.each(['keyboard', 'touch'])('starts %s movement from the first input after idle, ignoring repeats', source => {
+    const { camera, walk, event, frames, elapse } = harness();
+    frames(1);
+    elapse(5_000);
+    const forward = () => source === 'keyboard' ? event('keydown', { code: 'KeyW' }) : walk.setTouchMovement('forward');
+    forward();
+    elapse(10);
+    forward();
+    frames(1, 6);
+    expect(-camera.position.z).toBeCloseTo(2.3 * (1 - Math.exp(-7.4 * .016)) * .016, 6);
+    walk.dispose();
+  });
+
+  it('turns for a single frame when a key wakes an idle camera', () => {
+    const { camera, walk, event, frames, elapse } = harness();
+    elapse(5_000);
+    event('keydown', { code: 'ArrowLeft' });
+    frames(1, 16);
+    expect(camera.rotation.y).toBeCloseTo(1.72 * .016, 6);
+    walk.dispose();
+  });
+
+  it.each(['wheel', 'button', 'pinch'])('eases the first %s zoom after a pause instead of snapping', source => {
+    const { camera, walk, event, frames, elapse } = harness();
+    elapse(5_000);
+    if (source === 'wheel') event('wheel', { deltaY: -500 });
+    else if (source === 'button') walk.zoom(1);
+    else {
+      const touch = { button: 0, pointerType: 'touch', clientY: 100 };
+      event('pointerdown', { ...touch, pointerId: 1, clientX: 100 });
+      event('pointerdown', { ...touch, pointerId: 2, clientX: 200 });
+      event('pointermove', { ...touch, pointerId: 2, clientX: 300 });
+    }
+    frames(1, 16);
+    expect(camera.fov).toBeLessThan(62);
+    expect(camera.fov).toBeGreaterThan(walk.preferredFov());
+    expect(walk.needsUpdate()).toBe(true);
+    walk.dispose();
   });
 
   it('settles braking and zoom after slow frames without taking an unsafe movement step', () => {

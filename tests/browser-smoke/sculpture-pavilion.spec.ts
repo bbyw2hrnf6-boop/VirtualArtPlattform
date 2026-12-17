@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { watchShowcaseProgress } from './showcase-progress';
 
 test('showcase calibration waits for queued GPU work before enabling supersampling', async ({page}) => {
   await page.setViewportSize({width:1440,height:1000});
@@ -58,7 +59,7 @@ test('showcase calibration counts synchronous drawing before enabling supersampl
   await expect(scene).toHaveAttribute('data-ready','true',{timeout:60_000});
   await page.getByRole('button', { name: 'Exit flight', exact: true }).click();
   await expect(scene).toHaveAttribute('data-resolution','balanced',{timeout:10_000});
-  const pixels = await scene.locator('canvas').evaluate(canvas => canvas.width * canvas.height);
+  const pixels = await scene.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width * canvas.height);
   expect(pixels).toBeLessThanOrEqual(600_000);
   await expect(scene).toHaveAttribute('data-idle','true');
 });
@@ -74,12 +75,16 @@ for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
       await page.goto('/#/showcase/sculpture-pavilion');
       await expect(page.getByRole('heading',{name:'Sculpture Pavilion.',exact:true})).toBeVisible();
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
-      const modelRequest=page.waitForRequest(/sculpture-pavilion-(desktop|mobile)\.glb\?v=2$/);
+      const modelRequest=page.waitForRequest(/sculpture-pavilion-(?:desktop|mobile)(?:-v3)?\.glb(?:\?.*)?$/);
+      const checkProgress = await watchShowcaseProgress(page);
       await page.getByRole('button',{name:'Enter the exhibition'}).click();
-      expect((await modelRequest).url()).toContain(`${mobile?'mobile':'desktop'}.glb?v=2`);
+      const modelURL = new URL((await modelRequest).url());
+      expect(modelURL.pathname).toBe('/assets/showcases/sculpture-pavilion/sculpture-pavilion-' + (mobile ? 'mobile' : 'desktop') + '-v3.glb');
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
       await expect(scene).toHaveAttribute('data-ready','true',{timeout:60_000});
+      await checkProgress();
       await page.getByRole('button', { name: 'Exit flight', exact: true }).click();
+      await expect(page.getByLabel('Exhibition room')).toBeVisible();
       await expect(canvas).toBeFocused();
       await expect(page.locator('.visitor-controls')).toBeVisible();
       await expect(scene).toHaveAttribute('data-reflection','planar');

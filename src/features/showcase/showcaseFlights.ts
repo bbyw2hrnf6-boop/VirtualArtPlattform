@@ -19,15 +19,16 @@ const HOUSE_INTERIOR: FlightKey[] = [
   key(14, [.4,1.7,-.75], [5.3,1.6,-.75], 'Across the watercourt', 68),
   key(15.4, [4.1,1.7,-.75], [6,1.5,1.4], 'Beside the water', 68),
   key(16.8, [4.15,1.9,-.65], [.1,1.8,-.7], 'Back to the garden', 68),
-  key(18, [.7,2,-.7], [.5,2.2,5], 'Two wings, one home', 68),
+  key(18, [.7,2,-.7], [-1.4,2.3,-3.3], 'Two wings, one home', 68),
   key(20, [.3,4,8], [0,3,-.5], 'Architecture you can enter', 62),
   key(22, [-3,7.4,17], [0,3.1,-.2], 'Your world. Made walkable.', 58),
 ];
 export const HOUSE_FLIGHT: CameraFlight = { duration: 38, keys: [
-  key(0, [8,4.6,12], [0,3,-.5], 'Through the woodland', 62),
-  key(2.5, [-10,7,12], [0,3.4,0], 'Two wings, one home', 60),
-  key(5, [-12,7,-6], [-3,3.8,-1], 'Around the garden', 62),
-  key(7, [-6.5,6,-8], [-4.77,5,-3.7], 'Forest entrance', 65),
+  // Follow the opening between the mature beeches and bank over the planted roof.
+  key(0, [2.6,4.7,14.4], [0,3,-.5], 'Through the woodland', 56),
+  key(2.5, [-3.4,7.8,10.5], [0,3.4,0], 'Two wings, one home', 60),
+  key(5, [-1.2,11.4,-2.5], [1.3,4.4,.4], 'Above the garden', 62),
+  key(7, [-5.1,6.1,-7.8], [-4.77,5,-3.7], 'Forest entrance', 65),
   key(8.5, [-4.77,5.1,-5.1], [-4.77,5.1,-2.5], 'Through the front door', 68),
   key(9.5, [-4.77,5.1,-3], [-4.7,5.1,-.7], 'At home', 68),
   key(10.5, [-4.7,5.1,-.7], [4,5.1,-.7], 'Into the glass bridge', 68),
@@ -40,7 +41,8 @@ export const HOUSE_FLIGHT: CameraFlight = { duration: 38, keys: [
   ...HOUSE_INTERIOR.filter(k=>k.at>=3).map(k => ({...k,at:k.at+16})),
 ] };
 
-export const WORLD_FLIGHTS: Record<string, CameraFlight> = {
+// Only film authoring uses these portals. Keep their keyframes out of the visitor bundle.
+export const WORLD_FLIGHTS: Record<string, CameraFlight> = /* @__PURE__ */ (() => ({
   obsidian: { duration: 12, keys: [
     key(0,[1.5,1.85,-1.5],[6,1.8,-7.5],'A place for art',62),
     key(2.5,[6.5,2,-1.9],[9,1.8,-6.5],'Botanical origins',62),
@@ -61,7 +63,7 @@ export const WORLD_FLIGHTS: Record<string, CameraFlight> = {
     key(14,[-12.85,1.85,0],[-14,1.85,0],'Welcome home',62),
   ] },
   'forest-fold-house': { duration: 22, keys: HOUSE_INTERIOR },
-};
+}))();
 
 export const ENTRY_FLIGHTS: Record<string, CameraFlight> = {
   obsidian: { duration: 26, landAtEnd: true, keys: [

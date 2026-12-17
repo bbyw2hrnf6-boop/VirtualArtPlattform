@@ -2,7 +2,93 @@
 
 Independent read-only showcase at `/#/showcase/forest-fold-house`. Both the homepage Architecture image and its action open this house. It is not a Studio template or Firebase publication. The source package is preserved in `source/`; its JSON dimensions take precedence over the illustrative AI images.
 
-## Current delivery, revision 8
+## Current delivery, revision 9
+
+### Woodland geometry
+
+After v8, use Node 22.23.2, three and meshoptimizer 1.1.1 at repository root.
+
+```sh
+node blender/showcases/forest-fold-house/woodland.mjs
+node blender/showcases/forest-fold-house/verify-woodland.mjs
+```
+
+This stages two glTF manifests and `woodland-v9.bin` under
+`artifacts/forest-v9/candidate/` for the final packaging step. The staged
+manifests still reference the original v7 texture buffers. Before adding
+the distant ridge, compressed geometry falls from 73,454,044 to 22,124,036
+bytes and the decoded meshopt buffer from 192,286,228 to 53,201,768 bytes.
+Expanded triangles before frustum culling fall from 11,320,817 to 3,920,935.
+Of 8,116,921 expanded vertex records, the indices reference 5,444,942.
+Measure actual frame times separately in the browser.
+
+The packer identifies all 387,600 cupped beech fans and fits their
+ellipses to spatially batched, smoothly shaded instances. Cells with a
+blade centre within 2 m of the 16 × 8 m house footprint keep all 57,120
+blades as eight-triangle fans. From 2 m and 12 m, respectively, the packer
+keeps one blade per two or three consecutive source blades. Those 142,160
+distant blades use four-triangle hexagonal rims scaled to compensate for
+the smaller count. The shapes remain fixed while the camera moves.
+
+`understory.mjs` samples the full small-tree crown by surface area and
+replaces disconnected leaf fragments with complete sprigs cut from the
+existing scanned alpha atlas. These follow the source normals, with 2,450,
+1,150 or 700 sprigs per tree in the three v8 distance bands. The branches
+and trunks retain their source geometry. `ground-cover.mjs` simplifies
+fern and periwinkle indices with UV and surface-error constraints, retaining
+all original vertex attributes and all 6,248 ground-cover placements.
+
+The verifier checks both tiers, including winding, normals, texture references,
+all 6,439 prior instance transforms and 249 unchanged primitives. With
+`dwebp` installed, set `FOREST_VERIFY_MASKS=1` for a sampled estimate of
+desktop surface area after alpha cutoff. The resulting fern, periwinkle
+and small-tree leaf areas are roughly 97%, 87% and 70% of v8 respectively.
+Visible coverage also depends on overlap, filtering and the camera angle.
+
+### Courtyard reflections
+
+Open `forest-fold-house.blend` in Blender 5.2 LTS. In Scripting, open and run
+`probes.py`. It renders a separate scene at (0, −4, 3) m with a 1024 × 512
+panoramic camera, 96 Cycles samples, 256 px tiles and a 1K texture limit
+for the probes only. The day and evening OpenEXRs stay in the ignored
+`artifacts/forest-v9/` folder. With Node 22 and build-time sharp 0.34.5 run
+
+```sh
+node blender/showcases/sculpture-pavilion/pack-probes.mjs --forest
+```
+
+This packs the two HDR environments into one 193,740-byte lossless WebP
+with logarithmic RGB channels. The visitor prefilters both at entry. The
+twenty full night irradiance maps remain on demand. The house retains live
+planar water and bathroom reflections, with a single Fresnel pass on the
+glazing. The old cube camera path remains available if the atlas fails.
+
+### Distant ridge and final packaging
+
+With the same master open, run `ridge.py` in Blender. It renders five
+staggered rows of the existing scanned tree under the original sun to a
+transparent 3072 × 1024 Cycles strip. Only the distant perimeter uses the
+strip, on two terrain-following layers at nominal radii of 27 and 43 m.
+These contribute 1,120 triangles and preserve parallax without more
+near-field geometry. The front garden stays fully three-dimensional.
+
+After the woodland verifier and both Blender renders, run
+
+```sh
+node blender/showcases/forest-fold-house/finish-woodland.mjs
+```
+
+The desktop package keeps v7 surface textures including 4K gneiss and oak,
+normal, roughness and contact maps. Both tiers now use the same twenty
+1K RGBM charts for indirect light in both states. This reduces decoded memory
+and removes the large desktop Night download. Fine indirect shadow boundaries
+can soften. A full-size source bake is retained for authoring. Including the
+ridge but excluding the separate 193,740-byte probe atlas, initial model
+transfers are 72,143,607 bytes desktop and 42,978,018 bytes mobile before HTTP
+compression. Estimated RGBA texture memory with mipmaps is 972 and 467 MiB
+respectively, excluding geometry, reflection targets and driver overhead.
+
+## Previous delivery, revision 8
 
 Run `node blender/showcases/forest-fold-house/forest-distance.mjs` after
 the v7 generation steps. Both manifests use the original architecture,

@@ -46,16 +46,23 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
             uv += fade * vec2(sin(dot(p, vec2(19.,7.)) + polish * 3.),
                               sin(dot(p, vec2(5.,33.)) + sin(p.x * 9.))) * vec2(.0007,.00135);
           }
-          vec2 radius = texel * mix(2.0, 5.0, grazing) * mix(.8, 1.2, polish);
-          vec3 light = texture2D(tDiffuse, uv).rgb * .28;
-          light += texture2D(tDiffuse, uv + vec2(radius.x, 0.0)).rgb * .12;
-          light += texture2D(tDiffuse, uv - vec2(radius.x, 0.0)).rgb * .12;
-          light += texture2D(tDiffuse, uv + vec2(0.0, radius.y)).rgb * .12;
-          light += texture2D(tDiffuse, uv - vec2(0.0, radius.y)).rgb * .12;
-          light += texture2D(tDiffuse, uv + radius).rgb * .06;
-          light += texture2D(tDiffuse, uv - radius).rgb * .06;
-          light += texture2D(tDiffuse, uv + vec2(radius.x, -radius.y)).rgb * .06;
-          light += texture2D(tDiffuse, uv + vec2(-radius.x, radius.y)).rgb * .06;
+          vec3 light;
+          if (water) {
+            // Use the prefiltered pyramid instead of nine distinct sharp
+            // copies of every branch at the courtyard's glancing angles.
+            light = texture2D(tDiffuse, uv, mix(.6, 1.3, grazing)).rgb;
+          } else {
+            vec2 radius = texel * mix(2.0, 5.0, grazing) * mix(.8, 1.2, polish);
+            light = texture2D(tDiffuse, uv).rgb * .28;
+            light += texture2D(tDiffuse, uv + vec2(radius.x, 0.0)).rgb * .12;
+            light += texture2D(tDiffuse, uv - vec2(radius.x, 0.0)).rgb * .12;
+            light += texture2D(tDiffuse, uv + vec2(0.0, radius.y)).rgb * .12;
+            light += texture2D(tDiffuse, uv - vec2(0.0, radius.y)).rgb * .12;
+            light += texture2D(tDiffuse, uv + radius).rgb * .06;
+            light += texture2D(tDiffuse, uv - radius).rgb * .06;
+            light += texture2D(tDiffuse, uv + vec2(radius.x, -radius.y)).rgb * .06;
+            light += texture2D(tDiffuse, uv + vec2(-radius.x, radius.y)).rgb * .06;
+          }
           vec2 grid = abs(fract(floorWorld.xz + .5) - .5);
           float joint = smoothstep(.0008, .002 + max(fwidth(grid.x), fwidth(grid.y)), min(grid.x, grid.y));
           float fresnel = water ? .0204 + .9796 * pow(grazing, 5.0) : (.08 + .65 * pow(grazing, 4.0)) * mix(.94, 1.0, polish);

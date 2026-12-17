@@ -119,6 +119,13 @@ The house geometry, metric joinery, furniture, procedural surface shaders, beech
 
 No external HDRI or purchased furniture is used. Public WebP images are encoding derivatives of actual Blender output; the original AI reference pictures do not ship as runtime backdrops or pretend 3D previews. The concept is not a construction document or a claim of a built property.
 
+The v9 woodland stream, optimized foliage and paired ridge layers derive
+from these same registered sources. The ridge strip is an original Blender
+Cycles render of the existing tree scan. The Forest and Sculpture Pavilion
+`probes-v1.webp` files encode five original Cycles panoramas from the respective
+masters. Pavilion v3 preserves the five original works and uses the retained
+room transport bakes. Reproduction steps are in the two showcase READMEs.
+
 The watercourt, studio and dusk HD WebPs are derived from the December 2026 Forest Fold House Cycles renders with the v6 fern placements and the materials credited above.
 
 ## Cinematic portal previews

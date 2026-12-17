@@ -20,8 +20,8 @@ describe('Forest pond occlusion', () => {
       pond.onBeforeRender(renderer, scene, view, pond.geometry, pond.material, group);
       pond.onAfterRender(renderer, scene, view, pond.geometry, pond.material, group);
     };
-    let moving = false;
-    const dispose = installForestPondOcclusion(pond, gl, camera, () => moving);
+    let moving = false, settled = false;
+    const dispose = installForestPondOcclusion(pond, gl, camera, () => moving, () => settled);
     draw();
     expect(renderReflection).toHaveBeenCalledTimes(1);
     expect(gl.beginQuery).toHaveBeenCalledTimes(1);
@@ -43,8 +43,16 @@ describe('Forest pond occlusion', () => {
     moving = false;
     draw();
     expect(renderReflection).toHaveBeenCalledTimes(5);
+    // The WebGL queue reports earlier captures before the last hidden one.
+    for (const q of queries) { q.ready = true; q.visible = false; }
+    settled = true;
+    draw();
+    expect(renderReflection).toHaveBeenCalledTimes(6);
+    // A full queue must not double-render an already refreshed reflection.
+    for (let i = 0; i < 4; i++) draw();
+    expect(renderReflection).toHaveBeenCalledTimes(10);
     dispose();
     expect(pond.onBeforeRender).toBe(renderReflection);
-    expect(gl.deleteQuery).toHaveBeenCalledTimes(6);
+    expect(gl.deleteQuery).toHaveBeenCalledTimes(10);
   });
 });

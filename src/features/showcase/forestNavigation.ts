@@ -5,41 +5,63 @@ export const forestBounds = { minX: -8.4, maxX: 8, minZ: -8.5, maxZ: 5.4 };
 export const forestEyeHeight = 1.7;
 const radius = .25;
 const within = (x:number,y:number,a:number,b:number,c:number,d:number) => x>=a&&x<=c&&y>=b&&y<=d;
+const rim = Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4)*radius,Math.sin(i*Math.PI/4)*radius]);
+
+// One-metre broad phase. Include every cell touched by the expanded bounds,
+// then use the exact original bounds and level for the final clearance test.
+const cell = (x:number,y:number) => (Math.floor(y)+10)*32+Math.floor(x)+10;
+const obstacles: (typeof colliders.obstacles)[] = [];
+for(const obstacle of colliders.obstacles) {
+  const [a,b,c,d]=obstacle.bounds;
+  for(let y=Math.floor(b-radius);y<=d+radius;y++)
+    for(let x=Math.floor(a-radius);x<=c+radius;x++)
+      (obstacles[cell(x,y)]??=[]).push(obstacle);
+}
 
 /** Plan XY is east/north; browser XYZ is east/up/south. Stairs use continuous
  * tread envelopes, so camera motion does not bob across the twenty risers. */
-export function forestHeights(x:number,y:number, clearance=radius):number[] {
-  const heights:number[]=[];
-  const west=within(x,y,-7.7,-3.7,-1.3,3.7);
-  const east=within(x,y,3.3,-1.2,7.7,3.7);
-  const stairBay=within(x,y,-7.7,-.8,-5.5,2.7);
-  if(stairBay) {
-    if(y<=.2) heights.push(1.7);
-    else if(x<=-6.7) heights.push((2.7-y)*.68);
-    else if(x>=-6.5) heights.push(1.7+(y-.2)*.68);
-  } else if(west||east) heights.push(0,3.4);
-  // Door thresholds and the entire dry route are continuous with the slabs.
-  if(within(x,y,-1.6,.1,3.6,1.5)) heights.push(0);
-  if(within(x,y,-1.6,0,3.6,1.4)) heights.push(3.4);
-  if(within(x,y,-5.05,3.6,-4.5,8.25)) heights.push(3.4);
-  if(within(x,y,-8.1,-5.15,-1.2,-3.7)) heights.push(0);
-  return [...new Set(heights)].filter(z=>!colliders.obstacles.some(o=>Math.abs(o.level-z)<.3&&
-    within(x,y,o.bounds[0]-clearance,o.bounds[1]-clearance,o.bounds[2]+clearance,o.bounds[3]+clearance)));
+function heightAt(x:number,y:number,previous:number,clearance:number):number {
+  // Only the stairs can connect the slabs; the other slab is always outside
+  // the .23 m step tolerance. NaN makes missing surfaces fail that test.
+  let z=previous<1.7?0:3.4;
+  if(within(x,y,-7.7,-.8,-5.5,2.7)) {
+    if(y<=.2) z=1.7;
+    else if(x<=-6.7) z=(2.7-y)*.68;
+    else if(x>=-6.5) z=1.7+(y-.2)*.68;
+    else return NaN;
+  } else if(!within(x,y,-7.7,-3.7,-1.3,3.7)&&!within(x,y,3.3,-1.2,7.7,3.7)) {
+    const dryRoute=z===0
+      ? within(x,y,-1.6,.1,3.6,1.5)||within(x,y,-8.1,-5.15,-1.2,-3.7)
+      : within(x,y,-1.6,0,3.6,1.4)||within(x,y,-5.05,3.6,-4.5,8.25);
+    if(!dryRoute)return NaN;
+  }
+  const nearby=clearance>radius?colliders.obstacles:obstacles[cell(x,y)];
+  if(nearby)for(const o of nearby) {
+    const b=o.bounds;
+    if(Math.abs(o.level-z)<.3&&within(x,y,b[0]-clearance,b[1]-clearance,b[2]+clearance,b[3]+clearance))return NaN;
+  }
+  return z;
 }
 
-function stand(x:number,y:number,z:number) {
-  if(!Number.isFinite(x+y+z))return false;
-  const heights=forestHeights(x,y);
-  if(!heights.some(h=>Math.abs(h-z)<.025))return false;
-  // Clearance to the void, pond and bridge edges as well as solid colliders.
-  return Array.from({length:8},(_,i)=>i*Math.PI/4).every(a=>
-    forestHeights(x+Math.cos(a)*radius,y+Math.sin(a)*radius,0).some(h=>Math.abs(h-z)<.23));
+export function forestHeights(x:number,y:number, clearance=radius):number[] {
+  const low=heightAt(x,y,0,clearance),high=heightAt(x,y,3.4,clearance);
+  return low===high?[low]:[low,high].filter(Number.isFinite);
 }
-export function forestCanStand(p:Vector3) {return stand(p.x,-p.z,p.y-forestEyeHeight);}
+
+function clearRim(x:number,y:number,z:number) {
+  for(const offset of rim)if(!(Math.abs(heightAt(x+offset[0],y+offset[1],z,0)-z)<.23))return false;
+  return true;
+}
+export function forestCanStand(p:Vector3) {
+  const x=p.x,y=-p.z,z=p.y-forestEyeHeight;
+  return Math.abs(heightAt(x,y,z,radius)-z)<.025&&clearRim(x,y,z);
+}
 
 export function createForestNavigation() {
-  const surface = (x:number,y:number,previousZ:number) => forestHeights(x,y)
-    .filter(z=>Math.abs(z-previousZ)<.23&&stand(x,y,z)).sort((a,b)=>Math.abs(a-previousZ)-Math.abs(b-previousZ))[0];
+  const surface = (x:number,y:number,previousZ:number) => {
+    const z=heightAt(x,y,previousZ,radius);
+    return Math.abs(z-previousZ)<.23&&clearRim(x,y,z)?z:undefined;
+  };
   const clear=(a:Vector3,b:Vector3)=>{
     const n=Math.max(1,Math.ceil(a.distanceTo(b)/.065));let h=a.y-forestEyeHeight;
     for(let i=1;i<=n;i++) {
@@ -49,22 +71,27 @@ export function createForestNavigation() {
     }
     return Math.abs(h-(b.y-forestEyeHeight))<.06;
   };
-  const vertices:Vector3[]=[];const cells=new Map<string,number[]>();
-  const step=.16;const key=(x:number,y:number)=>`${x},${y}`;
+  const vertices:Vector3[]=[],cells:number[][]=[];
+  const step=.16;const key=(x:number,y:number)=>(y+1)*105+x+1;
   for(let iy=0;iy<=86;iy++)for(let ix=0;ix<=102;ix++) {
     const x=-8.32+ix*step,y=-5.28+iy*step;
-    for(const h of forestHeights(x,y))if(stand(x,y,h)) {
-      const ids=cells.get(key(ix,iy))??[];ids.push(vertices.length);cells.set(key(ix,iy),ids);
+    for(const h of forestHeights(x,y))if(clearRim(x,y,h)) {
+      (cells[key(ix,iy)]??=[]).push(vertices.length);
       vertices.push(new Vector3(x,h+forestEyeHeight,-y));
     }
   }
-  const edges=vertices.map(p=>{
+  const edges:number[][]=[];
+  vertices.forEach((p,i)=>{
     const ix=Math.round((p.x+8.32)/step),iy=Math.round((-p.z+5.28)/step),ids:number[]=[];
     for(const dx of [-1,0,1])for(const dy of [-1,0,1]) {
       if(!dx&&!dy)continue;
-      for(const j of cells.get(key(ix+dx,iy+dy))??[])if(Math.abs(vertices[j].y-p.y)<.23&&clear(p,vertices[j]))ids.push(j);
+      // Both endpoints are valid; each walkable segment is bidirectional.
+      // Reuse the reverse test while keeping the original A* tie order.
+      for(const j of cells[key(ix+dx,iy+dy)]??[]) {
+        if(j<i?edges[j].includes(i):Math.abs(vertices[j].y-p.y)<.23&&clear(p,vertices[j]))ids.push(j);
+      }
     }
-    return ids;
+    edges.push(ids);
   });
   const nearest=(p:Vector3)=>vertices.map((v,id)=>({id,d:v.distanceToSquared(p)})).filter(v=>v.d<1).sort((a,b)=>a.d-b.d).find(v=>clear(p,vertices[v.id]))?.id;
   return {
