@@ -29,7 +29,7 @@
   cursor: pointer;
 }
 
-.visitor-controls button:hover:not(:disabled) { background: rgba(255, 255, 255, .07); color: #fff; }
+.visitor-controls button:hover:not(:disabled, .is-active) { background: rgba(255, 255, 255, .07); color: #fff; }
 .visitor-controls button:focus-visible { position: relative; z-index: 2; outline: 2px solid var(--acid); outline-offset: -2px; }
 .visitor-controls button:disabled { color: #6f7269; cursor: not-allowed; }
 .visitor-controls button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
