@@ -97,7 +97,11 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
     const light = compact || (device.deviceMemory ?? 8) <= 4 || !!device.connection?.saveData || /2g|3g/.test(device.connection?.effectiveType ?? '');
     const separate = Boolean(forestSky);
     const assetRoot = `/assets/showcases/${config.id}/${separate ? 'desktop-v6/' : ''}`;
-    const mobile = config.sculpture ? compact : light || (separate && slowHouseConnection(device.connection?.downlink));
+    const poster = host.parentElement?.querySelector<HTMLImageElement>('.obsidian__poster');
+    const timings = separate && poster ? performance.getEntriesByName(poster.src, 'resource') : [];
+    const mobile = config.sculpture ? compact : light || (separate && slowHouseConnection(
+      device.connection?.downlink, timings[timings.length - 1] as PerformanceResourceTiming | undefined,
+    ));
     const filename = separate ? `forest-${mobile ? 'mobile' : 'desktop'}-v9.gltf` : `${config.id}-${mobile ? 'mobile' : 'desktop'}${config.sculpture ? '-v3' : ''}.glb`;
     const probes = detailed ? loadShowcaseProbes(abort.signal, separate) : undefined;
     // Start transfer before building the walking graph and controls.
@@ -284,6 +288,11 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
         camera.clearViewOffset(); camera.updateProjectionMatrix();
       },
       release: () => {
+        if (openingDesktop) {
+          openingDesktop = false;
+          if (!resolution.full() && renderer.getPixelRatio() !== balancedPixelRatio())
+            renderer.setPixelRatio(balancedPixelRatio());
+        }
         walk.syncFromCamera(); walk.setEnabled(!paused && mode==='walk');
         orbit.enabled=!paused && mode==='overview';
       },
@@ -294,9 +303,12 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
     let lastDraw = 0, movingTime = 0, movingFrames = 0;
     const resolution = createShowcaseQuality(detailed);
     const openingPortrait = retinaForest && compact && startInFlight;
-    const pixelBudget = openingPortrait ? 750_000 : retinaForest ? 1_100_000 : 600_000;
-    const balancedPixelRatio = () => Math.min(devicePixelRatio, openingPortrait ? 1.5 : 1,
-      Math.sqrt(pixelBudget / Math.max(1, host.clientWidth * host.clientHeight)));
+    let openingDesktop = retinaForest && !compact && startInFlight;
+    const balancedPixelRatio = () => {
+      const pixelBudget = openingDesktop ? 740_000 : openingPortrait ? 750_000 : retinaForest ? 1_100_000 : 600_000;
+      return Math.min(devicePixelRatio, openingPortrait ? 1.5 : 1,
+        Math.sqrt(pixelBudget / Math.max(1, host.clientWidth * host.clientHeight)));
+    };
     // The house and pavilion also draw reflected views. Bound simultaneous
     // pixel work on high-density monitors and preserve mobile detail.
     const fullPixelRatio = () => detailed ? Math.min(devicePixelRatio, compact ? 2 : 1.25) : Math.min(Math.max(devicePixelRatio, compact ? 1 : 1.5), 2);
@@ -335,7 +347,7 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
         // Calibrate Obsidian at full quality when supported, then avoid
         // reallocating a 2048² mirror halfway through its short opening shot.
         const flying = readyNotified ? director.kind() === 'flight' : startInFlight;
-        const steady = flying && (forestSky ? compact || host.clientWidth * host.clientHeight > 1_000_000 : !detailed && readyNotified);
+        const steady = flying && (!!forestSky || (!detailed && readyNotified));
         const change = resolution.sample(now, now - scheduledAt + renderCost, renderCost, workload, !steady);
         if (change !== undefined) quality(change);
       }
@@ -500,7 +512,7 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
             // to allocate another GPU texture, including for the night swap.
             // Thin, overlapping leaf cards already have mip-filtered alpha.
             // Reserve the high tap count for grazing views of tiled surfaces.
-            value.anisotropy = Math.min(forestSky ? material.alphaTest > 0 ? 2 : light ? 4 :
+            value.anisotropy = Math.min(forestSky ? material.alphaTest > 0 ? 2 : mobile ? 4 :
               value.channel === 0 && material.userData.forest_surface_tile_m ? 12 : 6 : config.sculpture ? 8 : 16,
               renderer.capabilities.getMaxAnisotropy());
             textures.add(value);

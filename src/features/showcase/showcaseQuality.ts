@@ -1,7 +1,12 @@
-// A nominal 4G connection can still spend nearly two minutes on the 71 MB
-// Forest payload. Both versions use the same geometry and lighting groups.
-export function slowHouseConnection(downlink?: number) {
-  return downlink !== undefined && downlink > 0 && downlink <= 5;
+// Chrome can start with a pessimistic estimate even on a fast connection.
+// Check the transfer of the actual poster before reducing texture detail.
+type PosterTiming = Pick<PerformanceResourceTiming, 'transferSize' | 'encodedBodySize' | 'responseStart' | 'responseEnd'>;
+export function slowHouseConnection(downlink?: number, poster?: PosterTiming) {
+  if (!downlink || downlink <= 0 || downlink > 5) return false;
+  if (!poster) return true;
+  // A local cache hit provides no evidence of a slow link. Ignore TTFB.
+  return poster.transferSize > 0 && poster.encodedBodySize > 0 &&
+    poster.encodedBodySize <= 625 * (poster.responseEnd - poster.responseStart);
 }
 
 /** Adapt only on frames already requested by the visitor. Recovery never starts

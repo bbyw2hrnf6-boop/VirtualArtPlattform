@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createShowcaseQuality, slowHouseConnection } from './showcaseQuality';
 
 it('uses lighter Forest textures only on known slow downlinks', () => {
-  expect([0.75, 3, 5].every(slowHouseConnection)).toBe(true);
-  expect([undefined, 0, NaN, 5.1, 10].some(slowHouseConnection)).toBe(false);
+  expect([0.75, 3, 5].every(speed => slowHouseConnection(speed))).toBe(true);
+  expect([undefined, 0, NaN, 5.1, 10].some(speed => slowHouseConnection(speed))).toBe(false);
+  const slow = {transferSize:500300, encodedBodySize:500000, responseStart:2000, responseEnd:2800};
+  expect(slowHouseConnection(3, slow)).toBe(true);
+  expect(slowHouseConnection(3, {...slow, responseEnd:2100})).toBe(false);
+  expect(slowHouseConnection(3, {...slow, transferSize:0})).toBe(false);
 });
 
 function calibrated(full = true) {

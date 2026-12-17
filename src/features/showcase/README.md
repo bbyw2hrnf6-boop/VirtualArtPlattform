@@ -119,16 +119,18 @@ Revision 9 shares a spatially instanced woodland and building stream across
 both Forest tiers. Near and distant blade contours are fixed at export. The pond can reuse one projected
 capture between moving frames. Stationary views refresh visible reflections.
 Night textures load four at a time and retry individual failed transfers once. The mobile
-material set also serves Data Saver, reported 2G/3G connections, known
-downlinks of up to 5 Mbps and desktops reporting at most 4 GiB.
+material set also serves Data Saver, reported 2G/3G connections and desktops
+reporting at most 4 GiB. Downlink estimates up to 5 Mbps select it too,
+unless the house poster was cached or its measured transfer was faster.
 Both tiers carry a single contact atlas on UV1. Its twenty transforms follow
 the Cycles lighting groups and apply in both daylight and night mode. The
 first three gallery views are offline Cycles renders. For measurements see
 [`blender/showcases/forest-fold-house`](../../../blender/showcases/forest-fold-house/README.md).
 Both detailed scenes adapt after four consecutive frames above 26 ms.
-On mobile and above one million CSS pixels on desktop the house's opening
-flight starts at the balanced resolution and holds off on upscaling during
-the flight. Its compact high-density raster is capped at DPR 1.5 and 750k pixels.
+The house's opening flight stays at the balanced resolution and holds off on
+upscaling during the flight. Its compact high-density raster is capped at
+DPR 1.5 and 750k pixels. High-density desktops use up to 740k pixels for the
+opening flight and resume the normal 1.1M balanced budget on exit or skip.
 This keeps canvas and pond target reallocation out of the approach. The
 local movingFps attribute reports 20-frame windows. No measurements leave
 the device. Desktop DPR is capped at 1.25, mobile at 2. Full planar targets
