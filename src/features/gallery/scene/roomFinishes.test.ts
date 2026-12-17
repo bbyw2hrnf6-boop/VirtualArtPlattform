@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { CEILING_OPTIONS, FLOOR_OPTIONS, WALL_OPTIONS } from "../designCatalog";
 import { createGalleryDraft } from "../editor/draftDefaults";
-import { prepareRoomMaterial, projectRoomUv, roomFinish } from "./roomFinishes";
+import { floorColors, prepareRoomMaterial, projectRoomUv, roomFinish } from "./roomFinishes";
 import { createSpotFixtures } from "./spotFixtures";
 import { projectRoomProbe } from "./roomProbe";
 
@@ -35,6 +35,15 @@ describe("editable metric finishes", () => {
       expect(bumpMap.colorSpace).toBe(THREE.NoColorSpace);
       expect(bumpMap.generateMipmaps).toBe(true);
       expect(bumpMap.rotation).toBe(map.rotation);
+      expect(bumpMap.flipY).toBe(map.flipY);
+      expect(bumpMap.anisotropy).toBeLessThanOrEqual(map.anisotropy);
+      expect(bumpMap.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+      for (const texture of [map, bumpMap]) {
+        expect(texture.wrapS).toBe(THREE.RepeatWrapping);
+        expect(texture.wrapT).toBe(THREE.RepeatWrapping);
+        expect(texture.repeat.x).toBe(texture.repeat.y);
+        expect(texture.repeat.x).toBeGreaterThan(0);
+      }
       expect(bumpScale).toBeGreaterThan(0);
       expect(bumpScale).toBeLessThanOrEqual(.003);
       expect(roughness).toBeGreaterThan(.18);
@@ -55,6 +64,81 @@ describe("editable metric finishes", () => {
     const edge = (3 * 256 + 64) * 2;
     expect(samples[edge]).toBeLessThan(samples[edge + 2]);
     expect(samples[edge + 1]).toBeGreaterThan(samples[edge + 3]);
+    // Both sides of the grout are recessed, including the wrap boundary.
+    for (const x of [0, 63, 64, 127, 128, 191, 192, 255]) {
+      expect(samples[(3 * 256 + x) * 2]).toBeLessThan(95);
+      expect(samples[(x * 256 + 3) * 2]).toBeLessThan(95);
+    }
+  });
+
+  it("retains the selected colour and linear detail if an image request fails", () => {
+    const surface = roomFinish({ ...createGalleryDraft("nocturne"), floor: "walnut" }, "floor", 1);
+    const fail = vi.mocked(THREE.TextureLoader.prototype.load).mock.calls[0][3];
+    fail?.(new Error("offline"));
+    const image = surface.map.image as HTMLCanvasElement;
+    expect(image.width).toBe(1);
+    expect(image.getContext("2d")?.fillStyle).toBe(floorColors.walnut);
+    expect(surface.map.version).toBeGreaterThan(0);
+    expect(surface.bumpMap.anisotropy).toBe(1);
+  });
+
+  it.each(["walnut", "dark-oak", "oak"] as const)("keeps %s relief aligned along the grain in texture space", floor => {
+    const { bumpMap } = roomFinish({ ...createGalleryDraft("nocturne"), floor }, "floor", 4);
+    const data = bumpMap.image.data!;
+    let across = 0, along = 0;
+    for (let y = 0; y < 252; y++) for (let x = 0; x < 252; x++) {
+      const i = (y * 256 + x) * 2;
+      across += Math.abs(data[i] - data[i + 8]);
+      along += Math.abs(data[i] - data[i + 8 * 256]);
+    }
+    expect(across).toBeGreaterThan(along * 1.4);
+  });
+
+  it("wraps wide limewash marks at every edge of the repeating canvas", () => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    const gradients = vi.spyOn(context, "createRadialGradient");
+    roomFinish({ ...createGalleryDraft("white-cube"), wall: "dusty-rose" }, "wall", 4);
+    const calls = gradients.mock.calls;
+    expect(calls.length).toBeGreaterThan(70);
+    for (const [x, y, , , , r] of calls) {
+      if (x < 0 || y < 0 || x >= 512 || y >= 512) continue;
+      for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
+        if (x + dx <= -r || x + dx >= 512 + r || y + dy <= -r || y + dy >= 512 + r) continue;
+        expect(calls.some(([u, v]) => u === x + dx && v === y + dy)).toBe(true);
+      }
+    }
+  });
+
+  it.each([
+    ["oak-slats", [81, 174, 267, 726, 1187, 1462]],
+    ["black-slats", [86, 182, 278, 759, 1241, 1435]],
+  ] as const)("recesses the dark reveals measured on the 1536px %s texture", (wall, centres) => {
+    const { map, bumpMap } = roomFinish({ ...createGalleryDraft("white-cube"), wall }, "wall", 4);
+    expect(bumpMap.repeat).toEqual(map.repeat);
+    const samples = bumpMap.image.data!;
+    for (const centre of centres) {
+      const gap = Math.floor(centre / 6) * 2;
+      expect(samples[gap]).toBeLessThan(samples[gap - 12] - 40);
+      expect(samples[gap + 1]).toBeGreaterThan(samples[gap - 11]);
+    }
+  });
+
+  it("uses timber relief on the smoked oak ceiling and keeps the imported sampler origin", () => {
+    const draft = createGalleryDraft("nocturne");
+    const finishes = {
+      wall: roomFinish(draft, "wall", 4), floor: roomFinish(draft, "floor", 4),
+      ceiling: roomFinish(draft, "ceiling", 4),
+    };
+    const map = new THREE.Texture();
+    map.flipY = false;
+    map.name = "aura-smoked-oak-v2";
+    map.offset.set(.2, .4);
+    const ceiling = new THREE.MeshPhysicalMaterial({ map, name: "Ceiling finish" });
+    prepareRoomMaterial(ceiling, new THREE.PlaneGeometry(), finishes, 4);
+    const detail = ceiling.bumpMap as THREE.DataTexture;
+    expect(detail.image.data).toBe(finishes.floor.bumpMap.image.data);
+    expect(detail.flipY).toBe(false);
+    expect(detail.offset).toEqual(map.offset);
   });
 
   it.each(["white-cube", "nocturne", "pavilion"] as const)("preserves %s AO and uses the selected swatch on the imported shell", id => {
@@ -68,19 +152,25 @@ describe("editable metric finishes", () => {
       const geometry = new THREE.PlaneGeometry(12, 12);
       const uv = geometry.attributes.uv;
       const tile = id === "nocturne" && role === "floor" ? 2.6 : 3;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 12 / tile, uv.getY(i) * 12 / tile);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 12 / tile, 1 - uv.getY(i) * 12 / tile);
       const ao = new THREE.Texture();
       ao.channel = 1;
       const uv1 = uv.clone();
       geometry.setAttribute("uv1", uv1);
       const original = uv1.array.slice();
-      const material = new THREE.MeshPhysicalMaterial({ aoMap: ao, map: new THREE.Texture() });
+      const normalMap = new THREE.Texture();
+      const dispose = vi.spyOn(normalMap, "dispose");
+      const material = new THREE.MeshPhysicalMaterial({ aoMap: ao, map: new THREE.Texture(), normalMap });
       material.userData = { tile_metres: tile, surfaceRole: role };
       prepareRoomMaterial(material, geometry, finishes, 8);
       expect(material.aoMap).toBe(ao);
       expect(material.aoMap?.channel).toBe(1);
       expect(uv1.array).toEqual(original);
       expect(uv.getX(1) - uv.getX(0)).toBeCloseTo(12);
+      expect(uv.getY(0)).toBeCloseTo(12);
+      expect(uv.getY(2)).toBeCloseTo(0);
+      expect(material.normalMap).toBeNull();
+      expect(dispose).toHaveBeenCalledOnce();
       expect(material.map).toBe(finishes[role].map);
       expect(material.roughness).toBe(finishes[role].roughness);
       expect(material.bumpMap).toBe(finishes[role].bumpMap);

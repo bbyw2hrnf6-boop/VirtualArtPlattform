@@ -221,7 +221,12 @@ export function createAdaptiveDpr(
   let sampleStartedAt = performance.now();
   let frames = 0;
   let healthyWindows = 0;
+  let previous = sampleStartedAt;
+  let lateFrames = 0;
+  let supersampling = initial.dpr > 1.3;
   const update = (now: number) => {
+    if (now - previous > 22) lateFrames += 1;
+    previous = now;
     frames += 1;
     const elapsed = now - sampleStartedAt;
     // A slow GPU may never produce 120 frames during a short tour. Bound the
@@ -233,6 +238,11 @@ export function createAdaptiveDpr(
       renderer.setPixelRatio(Math.min(devicePixelRatio, 1));
       onDowngrade?.();
       healthyWindows = 0;
+    } else if (tier === 'high' && supersampling && averageFrameMs > 18 && lateFrames >= 7) {
+      // Repeated missed refreshes on dense displays. Keep the high-tier light
+      // rig and materials, trimming just the extra pixels once per scene.
+      renderer.setPixelRatio(1.3);
+      supersampling = false;
     } else if (tier === 'low' && averageFrameMs < 17.5) {
       healthyWindows += 1;
       if (healthyWindows >= 5) {
@@ -245,10 +255,12 @@ export function createAdaptiveDpr(
       healthyWindows = 0;
     }
     frames = 0;
+    lateFrames = 0;
     sampleStartedAt = now;
   };
   const resetSampling = (now = performance.now()) => {
-    sampleStartedAt = now; frames = 0; healthyWindows = 0;
+    previous = sampleStartedAt = now;
+    frames = lateFrames = healthyWindows = 0;
   };
   return { update, resetSampling, getTier: () => tier };
 }

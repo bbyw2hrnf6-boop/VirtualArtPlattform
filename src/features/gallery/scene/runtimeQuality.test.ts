@@ -112,3 +112,33 @@ it('adapts within a short film even when a slow GPU cannot deliver 120 frames', 
   expect(recover).toHaveBeenCalledOnce();
   vi.unstubAllGlobals();
 });
+
+it('reduces excess pixels once after sustained misses without dropping high-tier lights', () => {
+  const renderer = { setPixelRatio: vi.fn() } as unknown as THREE.WebGLRenderer;
+  const quality = renderQualityForCapabilities({ coarse: false, compact: false, cores: 8, memory: 8, dpr: 2 });
+  const downgrade = vi.fn();
+  const adaptive = createAdaptiveDpr(renderer, quality, downgrade);
+  let now = 0;
+  adaptive.resetSampling(now);
+  // One 250 ms stall, then regular motion. Discard partial timing on pause.
+  for (let i = 0; i < 111; i++) adaptive.update(now += i ? 16 : 250);
+  for (let i = 0; i < 6; i++) adaptive.update(now += 33);
+  adaptive.resetSampling(now += 5000);
+  for (let i = 0; i < 110; i++) adaptive.update(now += i % 20 ? 18 : 32);
+  expect(renderer.setPixelRatio).not.toHaveBeenCalled();
+  for (let i = 0; i < 230; i++) adaptive.update(now += i % 6 ? 17 : 33);
+  expect(renderer.setPixelRatio).toHaveBeenCalledExactlyOnceWith(1.3);
+  expect(adaptive.getTier()).toBe('high');
+  expect(downgrade).not.toHaveBeenCalled();
+});
+
+it('does not increase render resolution on standard or compact displays', () => {
+  for (const [compact, dpr] of [[false, 1], [true, 2]] as const) {
+    const renderer = { setPixelRatio: vi.fn() } as unknown as THREE.WebGLRenderer;
+    const quality = renderQualityForCapabilities({ coarse: false, compact, cores: 8, memory: 8, dpr });
+    const adaptive = createAdaptiveDpr(renderer, quality);
+    adaptive.resetSampling(0);
+    for (let i = 1; i <= 100; i++) adaptive.update(i * 23);
+    expect(renderer.setPixelRatio).not.toHaveBeenCalled();
+  }
+});

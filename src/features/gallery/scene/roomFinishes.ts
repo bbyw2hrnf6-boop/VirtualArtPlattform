@@ -69,13 +69,21 @@ const surfaceAssets: Partial<Record<SurfaceKind, string>> = {
 export function createSurfaceTexture(kind: SurfaceKind, base: string, anisotropy = 8) {
   const asset = surfaceAssets[kind];
   if (asset) {
-    const texture = loadSceneTexture(publicAssetUrl(asset));
+    // Keep the selected colour and its independent relief on a failed image
+    // request. Reuse the tracked texture so already-mounted surfaces update.
+    const texture: THREE.Texture = loadSceneTexture(publicAssetUrl(asset), undefined, () => {
+      const sample = document.createElement("canvas");
+      sample.width = sample.height = 1;
+      const paint = sample.getContext("2d");
+      if (!paint) return;
+      paint.fillStyle = base;
+      paint.fillRect(0, 0, 1, 1);
+      texture.image = sample;
+      texture.needsUpdate = true;
+    });
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = anisotropy;
-    if (kind === "marble") texture.repeat.set(1.45, 1.45);
-    else if (kind === "walnut") texture.repeat.set(1.75, 2.4);
-    else texture.repeat.set(2.2, 1.8);
     return texture;
   }
   const size = 512;
@@ -154,14 +162,19 @@ export function createSurfaceTexture(kind: SurfaceKind, base: string, anisotropy
     }
   } else {
     for (let patch = 0; patch < 70; patch++) {
-      const x = random() * size;
-      const y = random() * size;
+      const u = random() * size;
+      const v = random() * size;
       const radius = 8 + random() * 40;
-      const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-      gradient.addColorStop(0, random() > 0.5 ? "#ffffff0a" : "#1515130b");
-      gradient.addColorStop(1, "#00000000");
-      context.fillStyle = gradient;
-      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      const tint = random() > 0.5 ? "#ffffff0a" : "#1515130b";
+      // Continue each plaster wash across edges, including corners.
+      const wrap = (p: number) => p < radius ? [p, p + size] : p + radius > size ? [p, p - size] : [p];
+      for (const x of wrap(u)) for (const y of wrap(v)) {
+        const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+        gradient.addColorStop(0, tint);
+        gradient.addColorStop(1, "#00000000");
+        context.fillStyle = gradient;
+        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
     }
     for (let grain = 0; grain < 1350; grain++) {
       const light = random() > 0.5;
@@ -176,7 +189,6 @@ export function createSurfaceTexture(kind: SurfaceKind, base: string, anisotropy
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = anisotropy;
-  texture.repeat.set(4, 3);
   return texture;
 }
 
@@ -236,7 +248,9 @@ function reliefSamples(kind: SurfaceKind) {
   const bytes = new Uint8Array(256 * 256 * 2);
   const wood = ["oak", "walnut", "dark-oak", "parquet", "oak-slats", "black-slats"].includes(kind);
   const stone = ["travertine", "limestone", "slate", "dark-stone", "travertine-floor"].includes(kind);
-  const vertical = kind === "oak" || kind.endsWith("slats");
+  // Spacing of the dark reveals measured on the two 1536px scans, in
+  // 256px relief texels. The scans have different pitches and edge trims.
+  const pitch = kind === "oak-slats" ? 15.35 : kind === "black-slats" ? 16.05 : 0;
   let seed = 97;
   for (const letter of kind) seed = (seed * 31 + letter.charCodeAt(0)) >>> 0;
   let index = 0;
@@ -246,12 +260,15 @@ function reliefSamples(kind: SurfaceKind) {
       const grain = (seed / 4294967296 - .5) * (kind === "cork" ? 56 : stone ? 40 : wood ? 24 : 30);
       let relief = grain;
       if (wood) {
-        const along = kind === "parquet" ? ((x >> 4) + (y >> 4)) % 2 : vertical;
+        // All the timber scans run along V. Rotate both samplers together.
+        const along = kind !== "parquet" || ((x >> 4) + (y >> 4)) % 2;
         const u = along ? x : y, v = along ? y : x;
         relief += Math.sin(u * Math.PI / 4 + Math.sin(v * Math.PI / 128) * 1.5) * 11;
-        if (kind === "parquet" && (x % 16 === 0 || y % 16 === 0)) relief -= 24;
-      } else if (kind === "terracotta" && (x % 64 === 0 || y % 64 === 0)) relief -= 78;
-      else if (kind === "linen") relief += (x % 2 + y % 2) * 17;
+        if (pitch && Math.abs(Math.round((x + 2.3) / pitch) * pitch - x - 2.3) < 1.4) relief -= 90;
+        if (kind === "oak" && x % 32 === 31) relief -= 40;
+        if (kind === "parquet" && ((x + 1) % 16 < 2 || (y + 1) % 16 < 2)) relief -= 16;
+      } else if (kind === "terracotta" && ((x + 1) % 64 < 2 || (y + 1) % 64 < 2)) relief -= 58;
+      else if (kind === "linen") relief += (1 - x % 2 - y % 2) * 17;
       else if (stone && seed < 100000000) relief -= 40;
       bytes[index++] = 128 + relief;
       bytes[index++] = Math.min(255, 229 + grain * .08 - relief * .52);
@@ -267,12 +284,13 @@ function surfaceDetail(kind: SurfaceKind, map: THREE.Texture) {
   detail.minFilter = THREE.LinearMipmapLinearFilter;
   detail.magFilter = THREE.LinearFilter;
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  detail.anisotropy = 2;
+  detail.anisotropy = Math.min(2, map.anisotropy);
   detail.flipY = map.flipY;
   detail.repeat.copy(map.repeat);
+  detail.offset.copy(map.offset);
   detail.center.copy(map.center);
   detail.rotation = map.rotation;
-  if (kind !== "terracotta" && kind !== "parquet" && kind !== "linen")
+  if (!["terracotta", "parquet", "linen", "oak", "oak-slats", "black-slats"].includes(kind))
     detail.repeat.multiplyScalar(4);
   detail.needsUpdate = true;
   return detail;
@@ -321,12 +339,18 @@ export function prepareRoomMaterial(
 ) {
   const role: unknown = material.userData.surfaceRole;
   if (role === "wall" || role === "floor") {
-    // Normalize only the mount's UV0 copy. UV1 and its separate AO atlas
-    // are untouched. A new finish then applies the same way in every template.
+    // Undo glTF's top-left V origin before rescaling UV0 to metres. UV1
+    // retains the original origin for the imported AO atlas.
     const uv = geometry.attributes.uv;
     const metres = material.userData.tile_metres ?? 1;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * metres, uv.getY(i) * metres);
-    if (material.map !== finishes[role].map) material.map?.dispose();
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * metres, (1 - uv.getY(i)) * metres);
+    if (material.map !== finishes[role].map) {
+      // A stale normal map would suppress the new bump map in Three.
+      for (const key of ["map", "normalMap", "bumpMap", "roughnessMap", "metalnessMap"] as const) {
+        material[key]?.dispose();
+        material[key] = null;
+      }
+    }
     material.setValues(finishes[role]);
     material.aoMapIntensity = .9;
   } else if (material.name.includes("Rooflight diffuse sky")) {
@@ -335,7 +359,8 @@ export function prepareRoomMaterial(
     material.emissiveIntensity = 1.4;
   } else if (material.map && !material.normalMap && !material.bumpMap && !material.roughnessMap) {
     // Timber joinery, limestone plinths and authored ceiling finishes.
-    const kind = /oak|walnut/i.test(material.name) ? "dark-oak" : "limestone";
+    const kind = material.map.name.includes("oak") || /oak|walnut/i.test(material.name)
+      ? "dark-oak" : material.name === "Ceiling finish" ? "chalk" : "limestone";
     material.map.anisotropy = anisotropy;
     material.bumpMap = material.roughnessMap = surfaceDetail(kind, material.map);
     material.bumpScale = .0015;

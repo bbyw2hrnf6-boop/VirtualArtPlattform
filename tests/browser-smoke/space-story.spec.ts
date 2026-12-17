@@ -336,6 +336,15 @@ test('Arrange redraws camera and roof changes and resumes Walk preview', async (
   await page.getByRole('button', { name: 'Arrange', exact: true }).click();
   await expect(scene).toHaveAttribute('data-editor-mode', 'arrange');
   await expectStationaryScene(scene);
+  const firstWork = page.locator('.artwork-list button').first();
+  await firstWork.press('Enter');
+  const done = page.getByRole('button', { name: /^Done editing artwork/ });
+  await expect(done).toBeFocused();
+  await page.getByRole('button', { name: 'Lock placement', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Horizontal' })).toBeDisabled();
+  await expect(page.locator('.wall-picker button:disabled')).toHaveCount(3);
+  await done.click();
+  await expect(firstWork).toBeFocused();
 });
 
 
@@ -412,6 +421,8 @@ test('mobile Studio materials can be applied, dismissed and undone', async ({ pa
   await expectStationaryScene(scene);
   expect(Number(await scene.getAttribute('data-render-frames'))).toBeGreaterThan(pendingFrames);
   await page.screenshot({ path: testInfo.outputPath('studio-mobile-materials.png') });
+  // Re-selecting the active finish must not create another history entry.
+  await oak.click();
   await page.getByRole('button', { name: /^Done · Back to room/ }).click();
   await expect(page.getByRole('button', { name: 'Edit floor', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Edit more', exact: true }).click();
@@ -434,6 +445,21 @@ test('mobile Studio materials can be applied, dismissed and undone', async ({ pa
   await page.locator('.object-grid').getByRole('button', { name: /Olive tree/ }).click();
   const done = page.getByRole('button', { name: /^Done editing object/ });
   await expect(done).toBeInViewport();
+  const size = page.getByRole('spinbutton', { name: 'Size numeric value in scale' });
+  const slider = page.getByRole('slider', { name: 'Size', exact: true });
+  const initial = await slider.inputValue();
+  await size.fill('');
+  await size.pressSequentially('0.60');
+  await expect(slider).toHaveValue(initial);
+  await size.press('Enter');
+  await expect(slider).toHaveValue('0.6');
+  await slider.press('Control+z');
+  await expect(slider).toHaveValue(initial);
+  await slider.press('Control+y');
+  await expect(slider).toHaveValue('0.6');
+  await size.fill('1.50');
+  await size.press('Escape');
+  await expect(size).toHaveValue('0.60');
   await done.click();
   await expect(page.getByRole('button', { name: 'Edit more', exact: true })).toBeFocused();
   await expect(canvas).toHaveAttribute('data-test-identity', 'persistent');
@@ -460,6 +486,14 @@ test('compact Studio preserves touch geometry and the local Auto-arrange workflo
   expect(canvasBehindSheet).not.toBeNull();
   expect(canvasBehindSheet!.height).toBe(canvasBefore!.height);
   expect(canvasBehindSheet!.height).toBeGreaterThan(400);
+  const scene = page.locator('.studio .gallery-scene');
+  await expect.poll(async () => {
+    const viewport = await scene.boundingBox();
+    const sheet = await page.locator('.studio .tool-panel').boundingBox();
+    return !!viewport && !!sheet && viewport.height > 150 && viewport.y + viewport.height <= sheet.y + 1;
+  }).toBe(true);
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click({ trial: true });
+  await page.getByRole('button', { name: 'Rotate room 45 degrees right' }).click({ trial: true });
   await expect(page.getByText(/No artwork is sent to an AI service/)).toBeVisible();
   await page.getByRole('button', { name: 'Generate local variation', exact: true }).click();
   await expect(page.getByText('Arranged locally ✦', { exact: true })).toBeVisible();

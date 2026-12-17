@@ -18,7 +18,7 @@ export function FinishPalette<T extends string>({
       </p>}
       {options.map(([id, tile, label]) => (
         <button type="button" key={id} className={value === id ? "active" : ""}
-          aria-pressed={value === id} onClick={() => onChange(id)}>
+          aria-pressed={value === id} onClick={() => id !== value && onChange(id)}>
           <i aria-hidden="true" style={{
             background: `url("${atlas}") ${tile % 7 * 100 / 6}% ${Math.floor(tile / 7) * 100 / 6}% / 700% 700%`,
           }} />

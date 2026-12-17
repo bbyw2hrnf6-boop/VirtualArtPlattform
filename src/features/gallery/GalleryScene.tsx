@@ -1,5 +1,7 @@
 import { projectRoomProbe } from "./scene/roomProbe";
-import { createSpotFixtures } from "./scene/spotFixtures";
+import { addCoffers } from "./scene/cofferedCeiling";
+import { addFloorContact } from "./scene/floorContact";
+import { createSpotFixtures, fitRoomKey } from "./scene/spotFixtures";
 import { prepareAreaLighting } from "./scene/areaLighting";
 import {
   createSurfaceTexture, floorColors, wallColors, prepareRoomMaterial, projectRoomUv, roomFinish,
@@ -256,6 +258,7 @@ function createDecor(item: DecorPlacement, selected: boolean) {
     return texture;
   });
   group.add(body);
+  addFloorContact(group, item.type);
   const markerRadius =
     item.type === "gallery-bench" || item.type === "leather-bench"
       ? 1.25
@@ -319,20 +322,7 @@ function rebuildCeilingDetails(
     });
   }
   if (finish === "warm") {
-    const bars: Array<[number, number, number, number]> = [
-      [0, -d * 0.36, w * 0.72, 0.08],
-      [0, d * 0.36, w * 0.72, 0.08],
-      [-w * 0.36, 0, 0.08, d * 0.72],
-      [w * 0.36, 0, 0.08, d * 0.72],
-    ];
-    bars.forEach(([x, z, width, depth]) => {
-      const bar = new THREE.Mesh(
-        new RoundedBoxGeometry(width, 0.105, depth, 3, 0.018),
-        trimMaterial,
-      );
-      bar.position.set(x, h - 0.09, z);
-      group.add(bar);
-    });
+    addCoffers(group, trimMaterial, w, d, h);
     const glow = new THREE.PointLight("#ffd8a4", 3.2, Math.max(w, d) * 0.62, 1.8);
     glow.position.set(0, h - 0.34, 0);
     group.add(glow);
@@ -1247,27 +1237,10 @@ function captureRoomEnvironment(
   }
 }
 
-function roomReflectionSignature(draft: GalleryDraft) {
-  return [
-    draft.wall,
-    draft.floor,
-    draft.ceiling ?? "gallery",
-    draft.lighting,
-    // Artwork streaming and transforms do not invalidate the room probe. Their
-    // color remains unlit/tone-map neutral, while rebaking per image or slider
-    // step caused the largest editor latency spikes.
-    ...draft.decor.map((item) =>
-      [
-        item.id,
-        item.type,
-        item.x,
-        item.z,
-        item.rotation,
-        item.scale,
-        item.potColor ?? "light",
-      ].join(":"),
-    ),
-  ].join("|");
+function decorKey(draft: GalleryDraft) {
+  return draft.decor.map(item =>
+    [item.id, item.type, item.x, item.z, item.rotation, item.scale, item.potColor ?? "light"].join(":")
+  ).join("|");
 }
 
 function addLighting(
@@ -1280,6 +1253,7 @@ function addLighting(
   shadowMapSize = 1024,
   qualityTier: ReturnType<typeof getRenderQuality>["tier"] = "balanced",
   authored = false,
+  shadowBudget = 2,
 ) {
   const settings = roomLightingProfile(
     draft.templateId,
@@ -1325,34 +1299,7 @@ function addLighting(
     settings.color,
     settings.key,
   );
-  // This is an interior rig. Keeping the key above a closed ceiling made the
-  // published visitor view shadow the whole room while Arrange's cutaway
-  // looked correctly exposed. Place it just below the ceiling so both modes
-  // resolve the same authored light without disabling architectural shadows.
-  main.position.set(-w * 0.28, Math.max(1.8, h - 0.32), d * 0.22);
-  main.target.position.set(w * 0.05, 0.35, -d * 0.08);
-  if (authored && draft.templateId !== "nocturne") {
-    main.position.set(draft.templateId === "pavilion" ? 6 : 4.8,
-      draft.templateId === "pavilion" ? 8.6 : 6.6, d * 0.3);
-    main.target.position.set(-w * 0.15, 0, -d * 0.2);
-  }
-  // Nocturne's timber ceiling is excluded from shadow casting. Let the
-  // directional key ground the plinth, artwork frames and custom objects too.
-  main.castShadow = true;
-  main.shadow.mapSize.set(shadowMapSize, shadowMapSize);
-  main.shadow.bias = -0.00018;
-  // Keep the shadow attached to feet, plinths and frames. The previous large
-  // normal bias hid acne but visibly floated contact shadows on pale floors.
-  main.shadow.normalBias = 0.018;
-  main.shadow.radius = shadowMapSize >= 1024 ? 3 : 1.5;
-  const shadowExtent = Math.max(w, d) * 0.52;
-  main.shadow.camera.left = -shadowExtent;
-  main.shadow.camera.right = shadowExtent;
-  main.shadow.camera.top = shadowExtent;
-  main.shadow.camera.bottom = -shadowExtent;
-  main.shadow.camera.near = 0.5;
-  main.shadow.camera.far = Math.max(h * 4, Math.max(w, d) * 2, 24);
-  main.shadow.camera.updateProjectionMatrix();
+  fitRoomKey(main, draft, w, d, h, authored, shadowMapSize);
   rig.add(main, main.target);
 
   const bounceStrength = settings.bounce;
@@ -1404,7 +1351,6 @@ function addLighting(
     .slice(0, getTemplate(draft.templateId).maxArtworks);
   const count = artworks.length || 3;
   const place = createSpotFixtures(rig, count, draft, settings.color, dollhouse);
-  const shadowBudget = shadowMapSize >= 2048 ? 3 : shadowMapSize >= 1024 ? 2 : 1;
   const installations = Array.from({ length: count }, (_, index) => {
     const spot = new THREE.SpotLight(
       settings.color,
@@ -1415,7 +1361,9 @@ function addLighting(
       1.55,
     );
     spot.castShadow = index < shadowBudget;
-    if (spot.castShadow) {
+    // A later quality recovery can activate the second map. Configure it
+    // before first use, including rigs created while downgraded.
+    if (index < 3) {
       const spotShadowSize = Math.min(1024, shadowMapSize);
       spot.shadow.mapSize.set(spotShadowSize, spotShadowSize);
       spot.shadow.bias = -0.0003;
@@ -1719,24 +1667,12 @@ function sceneDraftKey(draft: GalleryDraft, visitor: boolean) {
         artwork.y,
         artwork.scale,
         artwork.frame ?? "black",
+        artwork.mat ?? "none",
         artwork.locked ? 1 : 0,
         artwork.hidden ? 1 : 0,
         visitor ? artwork.title : "",
         visitor ? artwork.year : "",
         visitor ? artwork.description : "",
-      ].join("~"),
-    )
-    .join("|");
-  const decor = draft.decor
-    .map((item) =>
-      [
-        item.id,
-        item.type,
-        item.x,
-        item.z,
-        item.rotation,
-        item.scale,
-        item.potColor ?? "light",
       ].join("~"),
     )
     .join("|");
@@ -1750,7 +1686,7 @@ function sceneDraftKey(draft: GalleryDraft, visitor: boolean) {
     draft.ceiling ?? "gallery",
     draft.lighting,
     artworks,
-    decor,
+    decorKey(draft),
   ].join("||");
 }
 
@@ -2167,7 +2103,6 @@ function GallerySceneRenderer({
     const initial = latest.current;
     let currentDraft = initial.draft;
     let sceneRevision = 0;
-    let sceneTextureRequest = 0;
     let sceneTexturesPending = false;
     let currentSelectedId = initial.selectedId;
     let currentSelectedDecorId = initial.selectedDecorId;
@@ -2255,12 +2190,11 @@ function GallerySceneRenderer({
       renderer.domElement.focus({ preventScroll: true });
     renderer.domElement.addEventListener("pointerdown", focusCanvas);
     const lightTables = prepareAreaLighting();
-    const baseEnvironmentTarget = createGalleryEnvironment(
+    let baseEnvironmentTarget = createGalleryEnvironment(
       renderer,
       currentDraft.templateId,
     );
-    const baseEnvironment = baseEnvironmentTarget.texture;
-    scene.environment = baseEnvironment;
+    scene.environment = baseEnvironmentTarget.texture;
     scene.environmentIntensity = initialLightingProfile.environmentIntensity;
     element.dataset.environmentIntensity =
       scene.environmentIntensity.toFixed(2);
@@ -2327,16 +2261,12 @@ function GallerySceneRenderer({
       latest.current.presentation ? Boolean(latest.current.presentation.current.cutaway) : initial.visitor
         ? mode === "overview"
         : mode === "arrange" && editorCutawayOpen;
-    let lighting = addLighting(
-      scene,
-      currentDraft,
-      w,
-      d,
-      h,
-      isCutawayActive(),
-      quality.shadowMapSize,
-      quality.tier,
+    let shadowBudget = quality.shadowMapSize >= 2048 ? 3 : quality.shadowMapSize >= 1024 ? 2 : 1;
+    const mountLights = (draft: GalleryDraft) => addLighting(
+      scene, draft, w, d, h, isCutawayActive(), quality.shadowMapSize, quality.tier,
+      premiumEnvironment?.loaded ?? false, shadowBudget,
     );
+    let lighting = mountLights(currentDraft);
     const roomBounds = {
       minX: -w / 2 + 0.45,
       maxX: w / 2 - 0.45,
@@ -2584,7 +2514,7 @@ function GallerySceneRenderer({
       // explicit transport state too, so slow frames cannot admit a probe bake.
       // Avoid baking an untextured floor or wall after a slow swatch change.
       const presentation = latest.current.presentation?.current;
-      if (arrivalReady && (sceneTexturesPending || (presentation &&
+      if (arrivalReady && (sceneTexturesPending || draggedArtwork || draggedDecor || modeTransition || (presentation &&
         (presentation.playing?.current || reflectionProgress !== presentation.progress)))) {
         scheduleRoomReflection();
         return;
@@ -2648,12 +2578,14 @@ function GallerySceneRenderer({
         projectRoomProbe(probeFloor, roomProbe, roomBoundsForProbe);
       }
       roomBoundsForProbe.y = 0;
+      // A closed-room capture cannot reuse cutaway shadows, or vice versa.
+      if (isCutawayActive()) renderer.shadowMap.needsUpdate = true;
       let nextTarget: THREE.WebGLRenderTarget | null = null;
       try {
         nextTarget = captureRoomEnvironment(
           renderer,
           scene,
-          baseEnvironment,
+          baseEnvironmentTarget.texture,
           roomProbe,
           Math.max(w, d) * 1.8,
           premiumQuality.reflectionProbeSize,
@@ -2672,6 +2604,7 @@ function GallerySceneRenderer({
           material.needsUpdate = true;
         });
         premiumEnvironment?.apply(isCutawayActive(), currentDraft);
+        if (isCutawayActive()) renderer.shadowMap.needsUpdate = true;
       }
       if (nextTarget || reflectionEnvironmentTarget) {
         roomBoundsForProbe.y = currentDraft.templateId === "pavilion" && currentDraft.ceiling === "skylight" ? 8.9 : h;
@@ -2682,7 +2615,6 @@ function GallerySceneRenderer({
       scene.environment = nextTarget.texture;
       sceneRevision += 1;
       previous?.dispose();
-      renderer.shadowMap.needsUpdate = true;
       element.dataset.reflections = "room-probe";
     };
     const scheduleRoomReflection = () => {
@@ -3505,20 +3437,17 @@ function GallerySceneRenderer({
       nextSelectedId?: string,
       nextSelectedDecorId?: string,
     ) => {
-      const reflectionChanged =
-        roomReflectionSignature(currentDraft) !== roomReflectionSignature(next);
-      const previousCollisionKey = currentDraft.decor
-        .map(
-          (item) =>
-            `${item.id}:${item.type}:${item.x}:${item.z}:${item.rotation}:${item.scale}`,
-        )
-        .join("|");
-      const nextCollisionKey = next.decor
-        .map(
-          (item) =>
-            `${item.id}:${item.type}:${item.x}:${item.z}:${item.rotation}:${item.scale}`,
-        )
-        .join("|");
+      const decorChanged = decorKey(next) !== decorKey(currentDraft);
+      const surfacesChanged = next.floor !== currentDraft.floor || next.wall !== currentDraft.wall ||
+        next.ceiling !== currentDraft.ceiling;
+      const previousArt = currentDraft.artworks;
+      const rigChanged = next.lighting !== currentDraft.lighting || next.artworks.length !== previousArt.length ||
+        next.artworks.some((item, i) => item.id !== previousArt[i].id || item.hidden !== previousArt[i].hidden);
+      const moved = rigChanged || next.artworks.some(({ wall, x, y }, i) =>
+        wall !== previousArt[i].wall || x !== previousArt[i].x || y !== previousArt[i].y);
+      const shadowChanged = moved || decorChanged || next.ceiling !== currentDraft.ceiling ||
+        next.artworks.some(({ aspect, scale, frame, mat }, i) => aspect !== previousArt[i].aspect ||
+          scale !== previousArt[i].scale || frame !== previousArt[i].frame || mat !== previousArt[i].mat);
       if (next.wall !== currentDraft.wall)
         updateRoomSurface(scene, next, finishes, "wall");
       if (next.floor !== currentDraft.floor)
@@ -3588,52 +3517,30 @@ function GallerySceneRenderer({
             isArranging() && nextSelectedDecorId === item.id,
           );
       });
-      const previousStructureKey = [
-        currentDraft.lighting,
-        ...currentDraft.artworks.map(
-          (item) => `${item.id}:${item.hidden ? 1 : 0}`,
-        ),
-      ].join("|");
-      const nextStructureKey = [
-        next.lighting,
-        ...next.artworks.map((item) => `${item.id}:${item.hidden ? 1 : 0}`),
-      ].join("|");
-      const previousLayoutKey = currentDraft.artworks
-        .map((item) => `${item.id}:${item.wall}:${item.x}:${item.y}`)
-        .join("|");
-      const nextLayoutKey = next.artworks
-        .map((item) => `${item.id}:${item.wall}:${item.x}:${item.y}`)
-        .join("|");
-      if (previousStructureKey !== nextStructureKey) {
+      if (rigChanged) {
         disposeAndRemove(scene, lighting.rig);
-        lighting = addLighting(
-          scene,
-          next,
-          w,
-          d,
-          h,
-          isCutawayActive(),
-          quality.shadowMapSize,
-          quality.tier,
-          premiumEnvironment?.loaded ?? false,
-        );
+        lighting = mountLights(next);
         applyCutawayMode();
-      } else if (previousLayoutKey !== nextLayoutKey || next.ceiling !== currentDraft.ceiling)
+      } else if (moved || next.ceiling !== currentDraft.ceiling)
         updateLightingLayout(lighting, next, w, d, h);
       currentDraft = next;
       sceneRevision += 1;
       element.dataset.renderIdle = "false";
       if (initial.presentation) element.dataset.presentationIdle = "false";
       arrivalRevision += 1;
-      if (!arrivalReady) { preparationAbort.abort(); preparationAbort = new AbortController(); }
-      if (initial.presentation || !initial.visitor) {
+      preparationAbort.abort();
+      preparationAbort = new AbortController();
+      // Arrival already waits for every texture. Only observe later requests
+      // when the edit could actually introduce a new image.
+      if (arrivalReady && (sceneTexturesPending || surfacesChanged || decorChanged || rigChanged ||
+        next.artworks.some((art, i) => art.src !== previousArt[i].src))) {
         // Late images must redraw stationary story and Arrange views as well.
-        const request = ++sceneTextureRequest;
+        const request = arrivalRevision;
         sceneTexturesPending = true;
         void waitForSceneTextures(scene, preparationAbort.signal)
           .catch(() => { /* Existing texture fallbacks/readiness own failures. */ })
           .finally(() => {
-            if (!disposed && request === sceneTextureRequest) {
+            if (!disposed && request === arrivalRevision) {
               sceneTexturesPending = false;
               sceneRevision += 1;
             }
@@ -3642,9 +3549,9 @@ function GallerySceneRenderer({
       premiumEnvironment?.apply(isCutawayActive(), currentDraft);
       currentSelectedId = nextSelectedId;
       currentSelectedDecorId = nextSelectedDecorId;
-      if (previousCollisionKey !== nextCollisionKey) rebuildCollision();
-      if (reflectionChanged) scheduleRoomReflection();
-      renderer.shadowMap.needsUpdate = true;
+      if (decorChanged) rebuildCollision();
+      if (surfacesChanged || decorChanged || rigChanged) scheduleRoomReflection();
+      if (shadowChanged) renderer.shadowMap.needsUpdate = true;
       element.dataset.ceiling = next.ceiling ?? "gallery";
       element.dataset.lightingPreset = next.lighting;
       element.dataset.artLights = String(lighting.count);
@@ -3713,7 +3620,7 @@ function GallerySceneRenderer({
         onReady: () => {
           if (disposed) return;
           disposeAndRemove(scene, lighting.rig);
-          lighting = addLighting(scene, currentDraft, w, d, h, isCutawayActive(), quality.shadowMapSize, quality.tier, true);
+          lighting = mountLights(currentDraft);
           storyArchitecture?.bind();
           rebuildCollision(); applyCutawayMode();
           scheduleRoomReflection();
@@ -4102,24 +4009,20 @@ function GallerySceneRenderer({
     const observer = new ResizeObserver(resize);
     observer.observe(element);
     resize();
-    const adaptiveDpr = createAdaptiveDpr(renderer, quality, () => {
-      trackTelemetry("three_runtime_health", { runtime: "studio_viewer", outcome: "quality_downgrade", quality: "low" });
-      // Preserve the room's directional contact shadow when performance drops.
-      // Removing every shadow made the procedural rooms look flat precisely on
-      // the devices that already receive the lowest material/reflection budget.
-      lighting.installations.forEach((installation, index) => {
-        installation.spot.castShadow = index === 0;
+    const setShadowBudget = (tier: "low" | "balanced") => {
+      const low = tier === "low";
+      trackTelemetry("three_runtime_health", { runtime: "studio_viewer",
+        outcome: low ? "quality_downgrade" : "quality_recovery", quality: tier });
+      // Keep directional contact shadows and the measured spot budget when
+      // adding artwork or changing lighting presets after an adaptive step.
+      shadowBudget = low ? 1 : 2;
+      lighting.installations.forEach(({ spot }, index) => {
+        spot.castShadow = index < shadowBudget;
       });
       renderer.shadowMap.needsUpdate = true;
-      element.dataset.quality = "low";
-    }, () => {
-      trackTelemetry("three_runtime_health", { runtime: "studio_viewer", outcome: "quality_recovery", quality: "balanced" });
-      lighting.installations.forEach((installation, index) => {
-        installation.spot.castShadow = index < 2;
-      });
-      renderer.shadowMap.needsUpdate = true;
-      element.dataset.quality = "balanced";
-    });
+      element.dataset.quality = tier;
+    };
+    const adaptiveDpr = createAdaptiveDpr(renderer, quality, () => setShadowBudget("low"), () => setShadowBudget("balanced"));
     const cameraDirection = new THREE.Vector3();
     const artworkDirection = new THREE.Vector3();
     const artworkPosition = new THREE.Vector3();
@@ -4155,6 +4058,7 @@ function GallerySceneRenderer({
     const handleContextLost = (event: Event) => {
       event.preventDefault();
       contextLostAt = performance.now();
+      cancelScheduledRoomReflection();
       cancelAnimationFrame(frame);
       renderRunning = false;
       navigation.setEnabled(false);
@@ -4174,6 +4078,15 @@ function GallerySceneRenderer({
         if (orbitAnimation) orbitAnimation.start += suspendedFor;
         contextLostAt = undefined;
       }
+      // Both PMREMs live only on the GPU. Restore the light cards first so
+      // even the low tier has a valid environment on its first restored draw.
+      reflectionEnvironmentTarget?.dispose();
+      reflectionEnvironmentTarget = null;
+      roomBoundsForProbe.y = 0;
+      baseEnvironmentTarget.dispose();
+      baseEnvironmentTarget = createGalleryEnvironment(renderer, currentDraft.templateId);
+      scene.environment = baseEnvironmentTarget.texture;
+      scheduleRoomReflection();
       sceneRevision += 1;
       renderer.shadowMap.needsUpdate = true;
       const introRunning = Boolean(intro && !intro.isComplete());
@@ -4422,7 +4335,7 @@ function GallerySceneRenderer({
         }
         artworkObjects.forEach((object) => {
           if (object.userData.wall === "south")
-            object.visible = camera.position.z < d / 2 - 0.12;
+            object.visible = !artworkById.get(object.userData.artworkId)?.hidden && camera.position.z < d / 2 - 0.12;
         });
       }
       if (walkMarker.visible) {
@@ -4873,6 +4786,7 @@ export const GalleryScene = memo(
   (previous, next) =>
     sceneDraftKey(previous.draft, previous.visitor ?? false) ===
       sceneDraftKey(next.draft, next.visitor ?? false) &&
+    previous.draft.artworks.every((art, i) => art.src === next.draft.artworks[i]?.src) &&
     previous.selectedId === next.selectedId &&
     previous.selectedDecorId === next.selectedDecorId &&
     previous.focusWall?.token === next.focusWall?.token &&

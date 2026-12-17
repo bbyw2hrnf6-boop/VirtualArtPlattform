@@ -17,11 +17,12 @@ export function createMountGeometry(metrics: ArtworkPresentationMetrics, mat = f
     : [[0,-z,.58],[0,z-cut,.95],[cut,z,1],[b*.76,z,1],[b*.9,z-cut,.78],[b,z-cut,.43]];
   const position: number[] = [], uv: number[] = [], color: number[] = [], indices: number[] = [];
   const corners = [[-1,-1],[1,-1],[1,1],[-1,1]];
-  function vertex(i: number, inset: number, depth: number, tone: number, horizontal: boolean) {
+  // Rail grain follows X or Y. The backing uses planar XY mapping.
+  function vertex(i: number, inset: number, depth: number, tone: number, axis = 2) {
     const [sx,sy] = corners[i % 4];
     const px = sx * (x - inset), py = sy * (y - inset);
     position.push(px, py, depth);
-    uv.push(horizontal ? px : py, (inset + depth) / b);
+    uv.push(axis === 1 ? py : px, axis === 2 ? py : (inset + depth) / b);
     color.push(tone,tone,tone);
   }
   function quad() {
@@ -33,16 +34,16 @@ export function createMountGeometry(metrics: ArtworkPresentationMetrics, mat = f
       quad();
       for (const [rail, step] of [[i,j-1],[i+1,j-1],[i+1,j],[i,j]]) {
         const [inset, depth, tone] = profile[step];
-        vertex(rail, inset, depth, tone, i % 2 === 0);
+        vertex(rail, inset, depth, tone, i % 2);
       }
     }
   }
   // An opaque backing keeps transparent pixels and the cutaway view legible.
   quad();
-  for (let i = 0; i < 4; i++) vertex(i, b, profile.at(-1)![1], 1, true);
+  for (let i = 0; i < 4; i++) vertex(i, b, profile.at(-1)![1], 1);
   if (!mat) {
     quad();
-    for (let i = 3; i >= 0; i--) vertex(i, 0, -z, .74, true);
+    for (let i = 3; i >= 0; i--) vertex(i, 0, -z, .74);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));

@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { Box3 } from "three";
+import { parseGalleryDocument, prepareGalleryDraftForPublication, validateGalleryDraft } from "../../../services/galleryValidation";
+import { createDesignObject } from "../scene/designObjects";
+import { reviewGalleryForPublish } from "./publishReview";
 import type {
   Artwork,
+  DecorId,
   DecorPlacement,
   GalleryDraft,
   TemplateId,
 } from "../types";
 import {
   DEFAULT_ARTWORK_EYE_LINE_METRES,
+  DECOR_FOOTPRINTS,
   PLACEMENT_GRID_STEP_METRES,
   findAvailableArtworkPlacement,
   findAvailableDecorPlacement,
@@ -285,6 +291,88 @@ describe("artwork placement", () => {
 });
 
 describe("decor placement", () => {
+  it.each([-1, 1])("checks an arc lamp shade on the rendered side of a quarter turn (%s)", (side) => {
+    const lamp = object("lamp", { type: "arc-lamp", rotation: side * Math.PI / 2, z: -side * 5.1 });
+    const current = draft("white-cube", [], [lamp]);
+    expect(validateDecorPlacement(current, lamp)?.code).toBe("out-of-bounds");
+    // App adds the candidate before looking for a slot. Presence alone
+    // cannot identify a previously accepted position.
+    const placed = findAvailableDecorPlacement(current, lamp);
+    expect(placed).not.toBeNull();
+    expect(Math.abs(placed!.z)).toBeLessThanOrEqual(5.8 - 1.525);
+    const safe = draft("white-cube", [], [placed!]);
+    const rejected = updateDecorPlacement(safe, lamp.id, { z: lamp.z });
+    expect(rejected.ok).toBe(false);
+    expect(rejected.draft).toBe(safe);
+  });
+
+  it.each([-1, 1])("accounts for diagonal furniture and the Warm Gallery wing (%s)", (side) => {
+    const bench = object("bench", { type: "gallery-bench", rotation: side * Math.PI / 4 });
+    const stool = object("stool", { type: "wood-stool", x: .9, z: -side * .9 });
+    const pair = draft("white-cube", [], [bench, stool]);
+    expect(validateDecorPlacement(pair, bench)?.relatedId).toBe("stool");
+    expect(validateDecorPlacement(pair, stool)?.relatedId).toBe("bench");
+
+    const pot = object("olive", { type: "olive", x: side * 4.76, z: -.52, scale: .5 });
+    const existing = draft("nocturne", [], [pot]);
+    expect(validateDecorPlacement(existing, pot)?.code).toBe("architecture");
+    const color = updateDecorPlacement(existing, pot.id, { potColor: "black" });
+    expect(color.ok).toBe(true);
+    expect(color.draft.decor[0]).toEqual({ ...pot, potColor: "black" });
+    expect(updateDecorPlacement(existing, pot.id, { scale: .55 }).ok).toBe(false);
+  });
+
+  it("checks the neighbor's oriented clearance before an edit can block publication", () => {
+    const first = object("fixed", { rotation: Math.PI / 4 });
+    const second = object("moving", { x: 2 });
+    const current = draft("white-cube", [], [first, second]);
+    const rejected = updateDecorPlacement(current, second.id, { x: 1.47 });
+    expect(rejected.ok).toBe(false);
+    expect(rejected.draft).toBe(current);
+    expect(validateDraftPlacements(current)).toEqual([]);
+  });
+
+  it("preserves historical poses in restored, undo and visitor snapshots", () => {
+    const lamp = object("lamp", { type: "arc-lamp", x: .124, rotation: Math.PI / 2, z: -5.1 });
+    const stored = draft("white-cube", [artwork("image", { src: "data:image/webp;base64,YQ==" })], [lamp]);
+    const restored = validateGalleryDraft(stored);
+    expect(repairDraftPlacements(restored)).toEqual({ draft: restored, unresolved: [] });
+    const unchanged = updateDecorPlacement(restored, lamp.id, { x: lamp.x, z: lamp.z });
+    expect(unchanged.ok).toBe(true);
+    expect(unchanged.draft.decor).toEqual([lamp]);
+    const moved = updateDecorPlacement(restored, lamp.id, { z: 0 });
+    expect(moved.ok).toBe(true);
+    expect(moved.draft.decor[0].z).toBe(0);
+    // Undo restores the previous immutable draft, not a fresh transform.
+    expect(restored.decor).toEqual([lamp]);
+    expect(reviewGalleryForPublish(restored)).toEqual([]);
+    const payload = prepareGalleryDraftForPublication(restored);
+    const visitor = parseGalleryDocument("old", {
+      ...payload, publishedAt: "2026-01-01", expiresAt: "2026-01-06",
+    });
+    expect(visitor.decor).toEqual([lamp]);
+  });
+
+  it("fits all catalog meshes near the room edge at signed rotations and maximum scale", () => {
+    const room = draft();
+    for (const type of Object.keys(DECOR_FOOTPRINTS) as DecorId[]) {
+      const mesh = createDesignObject(type);
+      for (const rotation of [-Math.PI / 2, -.37, .37, Math.PI / 2]) {
+        const placed = findAvailableDecorPlacement(room, object(type, {
+          type, rotation, scale: 1.8, x: 7.5, z: -Math.sign(rotation) * 5.7,
+        }));
+        expect(placed, type).not.toBeNull();
+        mesh.position.set(placed!.x, 0, placed!.z);
+        mesh.rotation.y = placed!.rotation;
+        mesh.scale.setScalar(placed!.scale);
+        const box = new Box3().setFromObject(mesh, true);
+        expect(Math.max(-box.min.x, box.max.x), type).toBeLessThanOrEqual(7.8);
+        expect(Math.max(-box.min.z, box.max.z), type).toBeLessThanOrEqual(5.8);
+        expect(validateDraftPlacements({ ...room, decor: [placed!] })).toEqual([]);
+      }
+    }
+  });
+
   it("rejects invalid values, unsafe scales, and rotated footprints outside the room", () => {
     expect(
       validateDecorPlacement(

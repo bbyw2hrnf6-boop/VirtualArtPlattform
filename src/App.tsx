@@ -11,7 +11,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -823,20 +822,11 @@ const WALL_LABELS: Record<WallId, string> = {
   "south-room-east": "South-east · Room side",
 };
 const PAVILION_WALL_LABELS: Record<WallId, string> = {
+  ...WALL_LABELS,
   north: "North gallery",
   south: "Entrance gallery",
   west: "West wing",
   east: "East wing",
-  "divider-front": "Feature wall A",
-  "divider-back": "Feature wall B",
-  "north-cross-west": "North-west · Cross gallery",
-  "north-room-west": "North-west · Room side",
-  "north-cross-east": "North-east · Cross gallery",
-  "north-room-east": "North-east · Room side",
-  "south-cross-west": "South-west · Cross gallery",
-  "south-room-west": "South-west · Room side",
-  "south-cross-east": "South-east · Cross gallery",
-  "south-room-east": "South-east · Room side",
 };
 const wallLabel = (templateId: TemplateId, wall: WallId) =>
   templateId === "pavilion" ? PAVILION_WALL_LABELS[wall] : WALL_LABELS[wall];
@@ -967,20 +957,11 @@ function Studio({
   const maxArtworks = roomTemplate.maxArtworks;
   const decorLimitX = roomDimensions[0] / 2 - 0.5;
   const decorLimitZ = roomDimensions[1] / 2 - 0.5;
-  const wallLimit = (wall: WallId) =>
-    isShortGalleryWall(wall)
-      ? (wall.startsWith("divider") ? (roomTemplate.dividerWidth ?? 6.2) : roomTemplate.dimensions[0] / 4) / 2 - 0.55
-      : wall === "north" || wall === "south"
-        ? roomDimensions[0] / 2 - 0.8
-        : roomDimensions[1] / 2 - 0.8;
-  const artworkLimit = selected ? wallLimit(selected.wall) : 3.5;
   const selectedSize = selected ? artworkSize(selected) : undefined;
   const selectedPresentation = selected
     ? artworkPresentationMetrics(selected)
     : undefined;
-  const selectedBounds = selected
-    ? artworkHorizontalBounds(draft, selected)
-    : { min: -artworkLimit, max: artworkLimit };
+  const selectedBounds = selected && artworkHorizontalBounds(draft, selected);
   const publishIssues = reviewGalleryForPublish(draft);
   const publishBlockers = publishIssues.filter(
     (issue) => issue.severity === "error",
@@ -1105,28 +1086,31 @@ function Studio({
     };
   }, [storageReady, canUndo, canRedo, draftRef, initialProjectId]);
 
+  const moveHistory = useCallback((forward: boolean) => {
+    if (!(forward ? redo() : undo())) return false;
+    const restored = draftRef.current;
+    setSelectedId(id => restored.artworks.find(item => item.id === id)?.id);
+    setSelectedDecorId(id => restored.decor.find(item => item.id === id)?.id);
+    setPlacementError(undefined);
+    setPlacementNotice(undefined);
+    setCurationReport(undefined);
+    return true;
+  }, [draftRef, redo, undo]);
+  const undoDraft = () => moveHistory(false);
+  const redoDraft = () => moveHistory(true);
   useEffect(() => {
+    if (published || publishReviewOpen || accountOpen || editorDirectoryOpen || recoveryDraft) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(event.metaKey || event.ctrlKey) ||
-        event.altKey ||
-        event.key.toLowerCase() !== "z"
-      )
-        return;
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && !(event.ctrlKey && key === "y")) return;
       const target = event.target as HTMLElement | null;
-      if (target?.matches('input, textarea, select, [contenteditable="true"]'))
-        return;
-      const changed = event.shiftKey ? redo() : undo();
-      if (changed) {
-        event.preventDefault();
-        setPlacementError(undefined);
-        setSelectedId(undefined);
-        setSelectedDecorId(undefined);
-      }
+      if (target?.matches('input:not([type=range]), textarea, select, [contenteditable="true"]')) return;
+      if (moveHistory(event.shiftKey || key === "y")) event.preventDefault();
     };
     addEventListener("keydown", onKeyDown);
     return () => removeEventListener("keydown", onKeyDown);
-  }, [redo, undo]);
+  }, [moveHistory, published, publishReviewOpen, accountOpen, editorDirectoryOpen, recoveryDraft]);
 
   const requestWallFocus = useCallback(
     (wall: WallId) => setWallFocus({ wall, token: ++wallFocusToken.current }),
@@ -1160,6 +1144,8 @@ function Studio({
     if (usesCompactInteractionLayout()) {
       setToolSheet("peek");
       toolDockButtons.current[lastTool.current]?.focus();
+    } else {
+      toolPanel.current?.querySelector<HTMLElement>(".artwork-list .active, [data-studio-tool=objects] summary")?.focus();
     }
     setMobileTool(null);
   }, []);
@@ -1309,7 +1295,7 @@ function Studio({
     [draftRef, setDraft],
   );
   const alignSelectedArtwork = (edge: "left" | "center" | "right") => {
-    if (!selected) return;
+    if (!selected || !selectedBounds) return;
     const targetX =
       edge === "left"
         ? selectedBounds.min
@@ -1410,14 +1396,6 @@ function Studio({
     } finally {
       setCurating(false);
     }
-  };
-  const undoCuration = () => {
-    if (draftRef.current !== curationAppliedDraft) return;
-    undoDraft();
-    setCurationAppliedDraft(undefined);
-    setCurationReport(undefined);
-    setSelectedId(undefined);
-    setSelectedDecorId(undefined);
   };
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -1790,21 +1768,6 @@ function Studio({
       selectDecor(issue.targetId);
     setPublishReviewOpen(false);
   };
-  const undoDraft = () => {
-    if (undo()) {
-      setSelectedId(undefined);
-      setSelectedDecorId(undefined);
-      setPlacementError(undefined);
-    }
-  };
-  const redoDraft = () => {
-    if (redo()) {
-      setSelectedId(undefined);
-      setSelectedDecorId(undefined);
-      setPlacementError(undefined);
-    }
-  };
-
   useEffect(() => {
     if (published) document.getElementById("publish-success-title")?.focus();
   }, [published]);
@@ -2198,7 +2161,7 @@ function Studio({
                 </button>
               ))}
             </div>
-            {selected && (
+            {selected && selectedBounds && (
               <div className="placement">
                 <button
                   type="button"
@@ -2211,6 +2174,7 @@ function Studio({
                   templateId={draft.templateId}
                   artworks={draft.artworks}
                   activeWall={selected.wall}
+                  locked={selected.locked}
                   onChoose={changeArtworkWall}
                 />
                 <p className="placement-guide">
@@ -2324,21 +2288,9 @@ function Studio({
                       changeArtworkWall(event.target.value as WallId)
                     }
                   >
-                    <option value="north">Back wall</option>
-                    <option value="south">Entrance wall · Behind you</option>
-                    <option value="west">Left wall</option>
-                    <option value="east">Right wall</option>
-                    {draft.templateId === "pavilion" && (
-                      <>
-                        <option value="divider-front">Feature wall A</option>
-                        <option value="divider-back">Feature wall B</option>
-                        {availableWalls(draft.templateId)
-                          .filter((wall) => !["north", "south", "west", "east", "divider-front", "divider-back"].includes(wall))
-                          .map((wall) => (
-                            <option key={wall} value={wall}>{wallLabel(draft.templateId, wall)}</option>
-                          ))}
-                      </>
-                    )}
+                    {availableWalls(draft.templateId).map(wall => (
+                      <option key={wall} value={wall}>{wallLabel(draft.templateId, wall)}</option>
+                    ))}
                   </select>
                 </label>
                 <Range
@@ -2745,7 +2697,7 @@ function Studio({
                 </>
               )}
               {curationAppliedDraft === draft && !curationError && (
-                <button className="ai-undo" onClick={undoCuration}>
+                <button className="ai-undo" onClick={() => draftRef.current === curationAppliedDraft && undoDraft()}>
                   Undo auto-arrange
                 </button>
               )}
@@ -3096,11 +3048,13 @@ function WallPicker({
   templateId,
   artworks,
   activeWall,
+  locked,
   onChoose,
 }: {
   templateId: TemplateId;
   artworks: Artwork[];
   activeWall: WallId;
+  locked?: boolean;
   onChoose: (wall: WallId) => void;
 }) {
   const walls = availableWalls(templateId);
@@ -3125,6 +3079,7 @@ function WallPicker({
               type="button"
               key={wall}
               className={activeWall === wall ? "active" : ""}
+              disabled={locked && activeWall !== wall}
               aria-pressed={activeWall === wall}
               onClick={() => onChoose(wall)}
             >
@@ -3158,7 +3113,9 @@ function Range({
   displayMultiplier?: number;
   onChange: (value: number) => void;
 }) {
-  const id = useId();
+  // Keep the draft unchanged until a numeric edit is complete. A leading
+  // minus sign or decimal point must survive the next keystroke.
+  const [entry, setEntry] = useState<string>();
   const displayed = value * displayMultiplier;
   const displayStep = step * displayMultiplier;
   const precision = unit === "°" ? 0 : 2;
@@ -3167,14 +3124,14 @@ function Range({
       ? `${displayed.toFixed(precision)}×`
       : `${displayed.toFixed(precision)} ${unit}`;
   return (
-    <label className="range-field" htmlFor={`${id}-range`}>
+    <div className="range-field">
       <span className="range-caption">
         <span>{label}</span>
         <output>{valueText}</output>
       </span>
       <span className="range-controls">
         <input
-          id={`${id}-range`}
+          aria-label={label}
           type="range"
           min={min}
           max={max}
@@ -3191,17 +3148,28 @@ function Range({
             min={min * displayMultiplier}
             max={max * displayMultiplier}
             step={displayStep}
-            value={displayed.toFixed(precision)}
+            value={entry ?? displayed.toFixed(precision)}
             disabled={disabled}
-            onChange={(event) => {
-              const next = event.currentTarget.valueAsNumber;
-              if (Number.isFinite(next)) onChange(next / displayMultiplier);
+            onFocus={event => event.currentTarget.select()}
+            onChange={event => setEntry(event.currentTarget.value)}
+            onKeyDown={event => {
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape" && entry !== undefined) {
+                event.stopPropagation();
+                setEntry(undefined);
+              }
+            }}
+            onBlur={event => {
+              const next = event.currentTarget.valueAsNumber / displayMultiplier;
+              if (entry && Number.isFinite(next) && next !== value)
+                onChange(Math.max(min, Math.min(max, next)));
+              setEntry(undefined);
             }}
           />
           <span aria-hidden="true">{unit}</span>
         </span>
       </span>
-    </label>
+    </div>
   );
 }
 function Accordion({

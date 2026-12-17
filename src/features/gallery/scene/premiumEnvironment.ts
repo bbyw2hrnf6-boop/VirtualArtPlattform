@@ -43,7 +43,11 @@ export function premiumPhysicalMaterial(source: THREE.Material) {
   if (!(source instanceof THREE.MeshStandardMaterial))
     throw new Error('Authored visible surfaces require a PBR material.');
   const result = new THREE.MeshPhysicalMaterial();
+  // Standard.copy resets shader defines, including the physical IOR and
+  // specular branch. Keep the same shader as Studio's procedural material.
+  const defines = result.defines;
   THREE.MeshStandardMaterial.prototype.copy.call(result, source);
+  result.defines = defines;
   for (const [key, value] of Object.entries(result)) {
     if (value instanceof THREE.Texture) Reflect.set(result, key, value.clone());
   }

@@ -202,6 +202,7 @@ describe('asynchronous premium attachment', () => {
     loadAsync.mockResolvedValue({ scene: asset.root });
     const handle = attachPremiumEnvironment(host.options); await handle.ready;
     const target = host.options.exteriorWalls[2], material = target.material;
+    expect(material.defines).toEqual(new THREE.MeshPhysicalMaterial().defines);
     expect(material.aoMap).not.toBeNull(); expect(material.aoMap).not.toBe(source.material.aoMap);
     expect(material.aoMap?.channel).toBe(1); expect(material.aoMapIntensity).toBeGreaterThan(0);
     expect(material.map).not.toBe(source.material.map); expect(material.map?.repeat.toArray()).toEqual([2, 3]);

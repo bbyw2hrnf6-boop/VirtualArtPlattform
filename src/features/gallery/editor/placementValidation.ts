@@ -527,17 +527,19 @@ export const DECOR_FOOTPRINTS: Record<DecorId, [number, number]> = {
 
 function decorRectangle(
   item: DecorPlacement,
+  rotationSign: number,
   clearance = 0,
 ): OrientedRectangle {
   const [width, depth] = DECOR_FOOTPRINTS[item.type];
   const offset = item.type === "arc-lamp" ? 0.5 * item.scale : 0;
-  const cosine = Math.cos(item.rotation);
-  const sine = Math.sin(item.rotation);
+  const rotation = rotationSign * item.rotation;
+  const cosine = Math.cos(rotation);
+  const sine = Math.sin(rotation);
   return {
     center: { x: item.x + cosine * offset, z: item.z + sine * offset },
     halfWidth: (width * item.scale) / 2 + clearance,
     halfDepth: (depth * item.scale) / 2 + clearance,
-    rotation: item.rotation,
+    rotation,
   };
 }
 
@@ -576,6 +578,7 @@ function orientedRectanglesOverlap(
 
 function architectureFootprints(
   template: GalleryTemplate,
+  rotationSign: number,
 ): Array<OrientedRectangle & { label: string }> {
   const [width, depth] = template.dimensions;
   if (template.id === "white-cube") {
@@ -593,7 +596,7 @@ function architectureFootprints(
         center: { x: side * width * 0.34, z: -depth * 0.17 },
         halfWidth: 0.09,
         halfDepth: depth * 0.155,
-        rotation: side * -0.34,
+        rotation: rotationSign * side * -0.34,
         label: "an angled gallery wing",
       })),
       {
@@ -682,6 +685,7 @@ function roomContains(rectangle: OrientedRectangle, template: GalleryTemplate) {
 export function validateDecorPlacement(
   draft: GalleryDraft,
   decor: DecorPlacement,
+  mode: "proposal" | "stored" = "proposal",
 ): PlacementIssue | null {
   if (!finite(decor.x, decor.z, decor.rotation, decor.scale)) {
     return {
@@ -700,42 +704,49 @@ export function validateDecorPlacement(
     };
   }
   const template = getTemplate(draft.templateId);
-  const footprint = decorRectangle(decor);
-  if (!roomContains(footprint, template)) {
-    return {
-      code: "out-of-bounds",
-      target: "decor",
-      targetId: decor.id,
-      message: "The complete object footprint must stay inside the room.",
-    };
-  }
-  const architecture = architectureFootprints(template).find((item) =>
-    orientedRectanglesOverlap(decorRectangle(decor, DECOR_GAP), item),
-  );
-  if (architecture) {
-    return {
-      code: "architecture",
-      target: "decor",
-      targetId: decor.id,
-      message: `Move the object clear of ${architecture.label}.`,
-    };
-  }
-  const neighbor = draft.decor.find(
-    (item) =>
-      item.id !== decor.id &&
-      orientedRectanglesOverlap(
-        decorRectangle(decor, DECOR_GAP),
-        decorRectangle(item),
-      ),
-  );
-  if (neighbor) {
-    return {
-      code: "overlap",
-      target: "decor",
-      targetId: decor.id,
-      relatedId: neighbor.id,
-      message: `This object overlaps the ${neighbor.type.replaceAll("-", " ")}.`,
-    };
+  // Saved drafts use the historic +sin XZ projection. Preserve their exact
+  // publish/restore checks. New poses must also fit the actual Three.js Y
+  // rotation, where local +X points towards -Z at a positive quarter turn.
+  const proposal = mode === "proposal";
+  for (const sign of proposal ? [1, -1] : [1]) {
+    const footprint = decorRectangle(decor, sign);
+    if (!roomContains(footprint, template)) {
+      return {
+        code: "out-of-bounds",
+        target: "decor",
+        targetId: decor.id,
+        message: "The complete object footprint must stay inside the room.",
+      };
+    }
+    const guarded = decorRectangle(decor, sign, DECOR_GAP);
+    const architecture = architectureFootprints(template, sign).find((item) =>
+      orientedRectanglesOverlap(guarded, item),
+    );
+    if (architecture) {
+      return {
+        code: "architecture",
+        target: "decor",
+        targetId: decor.id,
+        message: `Move the object clear of ${architecture.label}.`,
+      };
+    }
+    // Clearance follows each object's axes. Check the neighbor's side too
+    // before accepting an edit that would fail its later publish review.
+    const neighbor = draft.decor.find(
+      (item) =>
+        item.id !== decor.id &&
+        (orientedRectanglesOverlap(guarded, decorRectangle(item, sign)) ||
+          (proposal && orientedRectanglesOverlap(footprint, decorRectangle(item, sign, DECOR_GAP)))),
+    );
+    if (neighbor) {
+      return {
+        code: "overlap",
+        target: "decor",
+        targetId: decor.id,
+        relatedId: neighbor.id,
+        message: `This object overlaps the ${neighbor.type.replaceAll("-", " ")}.`,
+      };
+    }
   }
   return null;
 }
@@ -759,15 +770,17 @@ export function updateDecorPlacement(
     };
   const normalizedChange = {
     ...change,
-    ...(typeof change.x === "number" && Number.isFinite(change.x)
+    ...(typeof change.x === "number" && Number.isFinite(change.x) && change.x !== decor.x
       ? { x: snap(change.x) }
       : {}),
-    ...(typeof change.z === "number" && Number.isFinite(change.z)
+    ...(typeof change.z === "number" && Number.isFinite(change.z) && change.z !== decor.z
       ? { z: snap(change.z) }
       : {}),
   };
   const candidate = { ...decor, ...normalizedChange };
-  const issue = validateDecorPlacement(draft, candidate);
+  const unchanged = candidate.x === decor.x && candidate.z === decor.z &&
+    candidate.rotation === decor.rotation && candidate.scale === decor.scale && candidate.type === decor.type;
+  const issue = validateDecorPlacement(draft, candidate, unchanged ? "stored" : "proposal");
   if (issue) return { ok: false, draft, issue };
   return {
     ok: true,
@@ -819,7 +832,7 @@ export function findAvailableDecorPlacement(
 export function validateDraftPlacements(draft: GalleryDraft): PlacementIssue[] {
   return [
     ...draft.artworks.map((item) => validateArtworkPlacement(draft, item)),
-    ...draft.decor.map((item) => validateDecorPlacement(draft, item)),
+    ...draft.decor.map((item) => validateDecorPlacement(draft, item, "stored")),
   ].filter((issue): issue is PlacementIssue => Boolean(issue));
 }
 
@@ -857,7 +870,7 @@ export function repairDraftPlacements(draft: GalleryDraft) {
   }
   for (const decor of draft.decor) {
     const withDecor = { ...repaired, decor: [...repaired.decor, decor] };
-    const issue = validateDecorPlacement(withDecor, decor);
+    const issue = validateDecorPlacement(withDecor, decor, "stored");
     if (!issue) {
       repaired = withDecor;
       continue;
