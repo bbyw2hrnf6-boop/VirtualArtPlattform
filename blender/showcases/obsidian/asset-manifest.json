@@ -5,8 +5,8 @@
   "exports": [
     {
       "path": "public/assets/showcases/obsidian/obsidian-desktop.glb",
-      "bytes": 11631660,
-      "sha256": "d008645d14aeb2481e2b2e3a26d6798ef5e95224fe6a73773bdbf6d1a62d5d5f",
+      "bytes": 10167296,
+      "sha256": "a66d042da0d38788c0ce3a16e330b85da7c7a11f2b30693f8026cc4e2f6e8674",
       "meshes": 46,
       "materials": 22,
       "triangles": 90660,
@@ -109,8 +109,8 @@
     },
     {
       "path": "public/assets/showcases/obsidian/obsidian-mobile.glb",
-      "bytes": 8482532,
-      "sha256": "eb71bfbf2f9aa626063ed3be47d8f2460b433654f2d6d0476c6d8d31d68990b8",
+      "bytes": 7018200,
+      "sha256": "75deb9a322a280ddda1e61dc548d8e3e71264b846d551568ecc1d3239da93b77",
       "meshes": 46,
       "materials": 22,
       "triangles": 90660,
@@ -229,6 +229,11 @@
         "path": "public/assets/showcases/obsidian/artworks/A01.webp",
         "bytes": 753310,
         "sha256": "86eaace7fb6120a6156dc515a7293e11e520c71d9f6df93ffdde9a2bfedecba7"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/A01.webp",
+        "bytes": 121458,
+        "sha256": "832868997dccdbd90be2dd37bb7a2d06982c1b91cd1285391ac7160aba12cd03"
       }
     },
     {
@@ -242,6 +247,11 @@
         "path": "public/assets/showcases/obsidian/artworks/A02.webp",
         "bytes": 760300,
         "sha256": "91cb1c96037ff64c1c04a3d5e86547f4113da2b614563dd7280567b34ebef5cb"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/A02.webp",
+        "bytes": 140720,
+        "sha256": "b30e562ac29c8d0a4d0d24468e0280bb69da7d91030ec2da90b0424b7fa511e1"
       }
     },
     {
@@ -255,6 +265,11 @@
         "path": "public/assets/showcases/obsidian/artworks/A03.webp",
         "bytes": 578402,
         "sha256": "c2481fa3717fc911dce8266381a6e79013da63157831d49e7f98b6526f97e15c"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/A03.webp",
+        "bytes": 96750,
+        "sha256": "9a98a796cfb8cfe37b4a3be9adb4713356b1246ea158d7a2d96b915990694cd9"
       }
     },
     {
@@ -268,6 +283,11 @@
         "path": "public/assets/showcases/obsidian/artworks/A04.webp",
         "bytes": 706366,
         "sha256": "8c0c08cb4ab56df3d17614fe76048ede9579b6145bcb6fa41dbcb79cb6289895"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/A04.webp",
+        "bytes": 155828,
+        "sha256": "61acbabaae8ceb2cb26d332e15385d03f04a1751edb46599cd9bc9167ef03311"
       }
     },
     {
@@ -281,6 +301,11 @@
         "path": "public/assets/showcases/obsidian/artworks/B01.webp",
         "bytes": 720344,
         "sha256": "0cfd82937bfea0084d76934038a47bb34a4ad1570cdaa21c1c298263a4fc3cc4"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/B01.webp",
+        "bytes": 104914,
+        "sha256": "b874396112a2df21946d41d39752cabd46998bc3dbc63620ba9431223273bdda"
       }
     },
     {
@@ -294,6 +319,11 @@
         "path": "public/assets/showcases/obsidian/artworks/B02.webp",
         "bytes": 709392,
         "sha256": "c3ccb15c99a47b4591da77357353ccfd4b4e828fb94dd267461ea92ec48fdd2a"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/B02.webp",
+        "bytes": 117652,
+        "sha256": "d9c5e344f5eb482d739070528464fa2b6e9b70678cbc51227f098a9949582740"
       }
     },
     {
@@ -307,6 +337,11 @@
         "path": "public/assets/showcases/obsidian/artworks/B03.webp",
         "bytes": 631136,
         "sha256": "8b1d5f58b98502c05099e79e0438f14d1d9ff0b67379a202ab574eb9f1697ac7"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/B03.webp",
+        "bytes": 111358,
+        "sha256": "ea41a8d62cc132313dfe2cdf726b8bd1b8ecdce29e2bfdd68740e6e41c0ecc44"
       }
     },
     {
@@ -320,6 +355,11 @@
         "path": "public/assets/showcases/obsidian/artworks/B04.webp",
         "bytes": 850450,
         "sha256": "fe5a43021301f254da4094db858c41f51168d8195da9611f2c2cbb51d21a83af"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/B04.webp",
+        "bytes": 195680,
+        "sha256": "35db7b49ed77f9dde9fab0ab28b8e58cdfbacf02832756f71c08c692e55a8081"
       }
     },
     {
@@ -333,6 +373,11 @@
         "path": "public/assets/showcases/obsidian/artworks/C01.webp",
         "bytes": 778380,
         "sha256": "f16435230a4efba0857915dcf73e0468b99d61f8007b2f4be6d70985302ef0fc"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/C01.webp",
+        "bytes": 126878,
+        "sha256": "ebe7199381a955551fb405c58c770166075c4fdbef02e982c6db4f10d2012947"
       }
     },
     {
@@ -346,6 +391,11 @@
         "path": "public/assets/showcases/obsidian/artworks/C02.webp",
         "bytes": 493378,
         "sha256": "2f6e6505c0c55fc8f04bbe4c36aa00e2c65a8a2695c9ad02c56850a5fbde809a"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/C02.webp",
+        "bytes": 90330,
+        "sha256": "c1dca5b645e1276b9d51a3f9be464ffd402c3ae14da9137347a415429b69d934"
       }
     },
     {
@@ -359,6 +409,11 @@
         "path": "public/assets/showcases/obsidian/artworks/C03.webp",
         "bytes": 680882,
         "sha256": "78dfcd92ec61eb82c455c00e9097054bc8bfcc5aef5cfb96f5189cb1dc67b362"
+      },
+      "card": {
+        "path": "public/assets/showcases/obsidian/cards-v1/C03.webp",
+        "bytes": 131234,
+        "sha256": "b9f2d7a995f08098b0a3a42faa4e65a6a7ac11d808a94bb36f45cafe91a2a1d6"
       }
     }
   ],

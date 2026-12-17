@@ -81,7 +81,7 @@ type Options = {
   roof: THREE.Mesh;
   ceiling: THREE.Mesh;
   ceilingDetails: THREE.Group;
-  prepareMaterial: (material: THREE.MeshPhysicalMaterial) => void;
+  prepareMaterial: (material: THREE.MeshPhysicalMaterial, geometry: THREE.BufferGeometry) => void;
   onReady: () => void;
   onSettled: () => void;
   onProgress?: (progress: number) => void;
@@ -141,7 +141,7 @@ export function attachPremiumEnvironment(options: Options): PremiumEnvironmentHa
         const replacement = new THREE.Mesh(premiumGeometryInTargetSpace(source, target), material);
         prepared.add(replacement);
         material.userData.surfaceRole = key === 'floor' ? 'floor' : 'wall';
-        options.prepareMaterial(material);
+        options.prepareMaterial(material, replacement.geometry);
         shellSwaps.push({ target, replacement });
       }
       const materials = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
@@ -157,7 +157,7 @@ export function attachPremiumEnvironment(options: Options): PremiumEnvironmentHa
         }
         const clone = new THREE.Mesh(premiumGeometryInTargetSpace(mesh, architecture), material);
         prepared.add(clone);
-        if (!collider) options.prepareMaterial(material as THREE.MeshPhysicalMaterial);
+        if (!collider) options.prepareMaterial(material as THREE.MeshPhysicalMaterial, clone.geometry);
         clone.name = mesh.name;
         // Never derive walk collision from the AABB of a merged cosmetic batch.
         clone.userData = { ...mesh.userData, noWalkCollision: !collider };

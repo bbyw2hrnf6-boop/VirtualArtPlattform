@@ -29,6 +29,25 @@ describe('showcase raster quality', () => {
     expect(policy.sample(600, 180, 120, 16)).toBe(false);
   });
 
+  it('adapts the Obsidian mirror to sustained 30 fps and avoids bouncing back at the same speed', () => {
+    const policy = calibrated();
+    for (const t of [65, 98, 131, 9000, 9033, 9066, 9099]) expect(policy.sample(t, 33, 2, 16)).toBeUndefined();
+    expect(policy.sample(9132, 33, 2, 16)).toBe(false);
+    for (let t = 20_000; t < 23_000; t += 33) expect(policy.sample(t, 33, 2, 16)).toBeUndefined();
+    expect(policy.full()).toBe(false);
+  });
+
+  it('holds full quality on a fast Obsidian flight and delays a mid-flight recovery until Walk', () => {
+    const policy = calibrated();
+    for (let t = 48; t <= 1500; t += 16) policy.sample(t, 16, 1, 16, false);
+    expect(policy.full()).toBe(true);
+    for (let t = 1533; t <= 1700; t += 33) policy.sample(t, 33, 2, 16, false);
+    for (let t = 1716; t <= 26_000; t += 16) policy.sample(t, 16, 1, 16, false);
+    expect(policy.full()).toBe(false);
+    for (let t = 26_016; t <= 27_000; t += 16) policy.sample(t, 16, 1, 16);
+    expect(policy.full()).toBe(true);
+  });
+
   it('recovers from transient overload only after cooldown and a sustained fast run', () => {
     const policy = calibrated(false);
     for (let t = 48; t < 5000; t += 16) expect(policy.sample(t, 20, 1, 16)).toBeUndefined();

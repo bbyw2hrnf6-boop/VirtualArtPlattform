@@ -3,6 +3,8 @@
 Read this for the shared Three.js scene, Studio editor, placement, Walk or template work.
 
 - Do not recreate the renderer, PMREM environment, controls or complete scene for selection, transform or mode changes.
+- `scene/roomFinishes.ts` owns the metric wall, floor and custom ceiling profiles for Studio and published visits. Mount, edit, undo and restore use the same selected maps. Preserve UV1 for Blender AO. Keep finish edits independent of geometry, controls and placement.
+- Room lighting uses one shared pair of half-float area-light lookups. After a Three.js upgrade, regenerate with `node scripts/pack-room-lighting.mjs`, update the revisioned URL and rerun the light data and room probe tests. Projected floor reflections reuse the existing room capture on balanced and high tiers.
 - One placement validator remains authoritative for click, drag, sliders, auto-arrange, restore and publication. Reject invalid geometry transactionally.
 - Preserve draft recovery, undo/redo, visible local-vs-live state, reduced motion, keyboard focus, touch access and non-WebGL artwork access.
 - Public Space entry offers **Enter 3D** and **View works** as equal paths; choosing works does not create a WebGL scene. Renderer failure opens the complete directory.

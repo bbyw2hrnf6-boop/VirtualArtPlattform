@@ -1,15 +1,13 @@
 # Homepage opening posters
 
-Actual captures of the shared LIEUVA GalleryScene using STORY_DRAFT and
-storyPresentation(0), prepared with full GPU readiness before capture. Desktop
-1440×1000 and compact 390×844 framings use the exact opening camera in the current
-story model. Encoded using Chromium canvas WebP quality 0.9; no enlargement or generated UI.
+The two WebP files come from the shared GalleryScene capture function using
+STORY_DRAFT and storyPresentation(0) after lighting and the camera settled.
+The desktop opening measures 1440 × 1000. At a 390 × 844 phone viewport the
+scene occupies 390 × 493 between the masthead and chapter controls. Chrome
+encoded the scene alone at quality 0.9. The source is the project’s own White
+Cube with a cutaway, construction lines and a solid floor. The rest of the
+page and controls remain live HTML.
 
-The 10 September v2 captures show the same initial floor-plan reveal as the
-new score, with the story UI hidden and the original pixel dimensions retained.
-
-These are quiet preparation images, selected responsively. They dissolve into
-the real cinematic scene after readiness. They do not replace interactive room
-assets, are not 4K beauty renders, and do not add a second loading indicator.
-Provenance is the existing project-authored geometry/materials. See manifest.json
-for dimensions, sizes and hashes, and ASSET_LICENSES.md for project provenance.
+Use the same framing while the scene prepares. Keep the Create action
+available with Data Saver. The images fade out on readiness. See manifest.json
+for dimensions and hashes and ASSET_LICENSES.md for provenance.

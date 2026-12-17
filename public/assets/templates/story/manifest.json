@@ -1,22 +1,22 @@
 {
-  "source": "Actual settled GalleryScene capture at storyPresentation(0); v2 floor-plan reveal; UI hidden; responsive desktop/mobile composition",
-  "date": "2026-09-10",
+  "source": "GalleryScene capture with STORY_DRAFT at storyPresentation(0), including the cutaway model and its construction lines. Original scene aspect ratio without controls.",
+  "date": "2026-12-17",
   "encoding": "Chromium canvas WebP quality 0.9; original pixel dimensions; no enlargement",
   "assets": [
     {
       "file": "opening-desktop.webp",
       "width": 1440,
       "height": 1000,
-      "bytes": 8256,
-      "sha256": "b7a97128311e0a4bad787ce19cae6c1a44c8f3eddb0a2e99b17f194fca102723"
+      "bytes": 35288,
+      "sha256": "b6242510e1e49098bcc113778226567e527b6b00be2874179c6e3344d954f773"
     },
     {
       "file": "opening-mobile.webp",
       "width": 390,
-      "height": 844,
-      "bytes": 2508,
-      "sha256": "d635837d727b96196d9cf1b6c9fe8775a217580532e4c50631df6fe1ff895c3d"
+      "height": 493,
+      "bytes": 5646,
+      "sha256": "8e6c484ee51dce38af5f234f6fc119ad92fcb26fd584ee9aca74c33b240e9617"
     }
   ],
-  "cameraSourceSha256": "5e6cb9cc85a4a7ca57ad6c83df3581ea24561cba2f790853f9d24fb94b35a101"
+  "cameraSourceSha256": "6cf9277e67d79c9107991d0bd550db84f3fc7bf76c815e3add9a07a592fe6e51"
 }

@@ -40,26 +40,40 @@ all original physical shaders active until every bake completes.
 linear-light transport, then encodes the delivery textures without applying a
 second AgX transform. It never filters the original artwork textures. The browser
 uses these baked diffuse textures with a single clipped planar reflection pass
-for the continuous floor. The reflected camera moves with the visitor; a small
-roughness kernel, grazing-angle weighting and metric joint mask soften the
-stone's glossy lobe while retaining baked contact shadows. Subtle polishing
-variation stays anchored to world coordinates. Targets are 2048 px
-on desktop and 1024 px on mobile, with 2×/no MSAA respectively. Two initial bounded frames calibrate the shared viewer before full quality is restored on fast GPUs. Slow frame delivery retains at most 600,000 canvas pixels, a 512 px reflection without MSAA and 4× anisotropy; two later frames above 150 ms also trigger this fallback. Calibration waits asynchronously for actual GPU completion using WebGL fences; fast JavaScript submission and RAF callbacks alone cannot establish GPU speed. Later checks include synchronous render cost plus queued frame latency, excluding idle time. The fence and its polling timer are released on teardown. Regression coverage models both delayed GPU completion and slow synchronous drawing. The completion check adds about 158 bytes gzip to production JavaScript; its aggregate allowance explicitly rises by 256 bytes, with entry, largest-chunk and CSS ceilings fixed. This measured slow-GPU fallback preserves source textures and baked lighting, trading supersampling/reflection sharpness for responsiveness. It uses no CI or user-agent override. This is not live
-path tracing: glossy roughness is approximate and fixture/light edits require a
-new Cycles bake.
-The Cycles beauty render and browser presentation are separate deliverables.
-Artwork textures remain independent, at their supplied aspect ratios. Browsing
-the directory loads full-resolution WebP delivery derivatives; original PNGs
-remain in the source and packed Blender file.
+for the continuous floor. The reflected camera moves with the visitor.
+A roughness kernel, grazing-angle weighting and metric joint mask soften the
+stone's gloss while retaining baked contact shadows. The joint mask averages
+the 2 mm seam independently over each pixel axis. Subtle polishing variation
+stays anchored to world coordinates. A scissor bounds the planar pass at the
+horizon plus eight pixels for filtering. It preserves the full projection,
+rendering a full target when looking down. Full targets are 2048 px on desktop
+with 2× MSAA and 1024 px on mobile without MSAA.
 
-All nine diffuse atlases are freshly baked at 128 samples on Metal, then
-denoised. Desktop uses native 4096 px floors, 2048 px architecture and
-1024 px furniture. Mobile retains 2048 px floors and caps other maps at 1024 px.
-These are re-baked from the physical scene, not enlarged old textures. Browser
-DPR is capped at 2, with a desktop minimum of 1.5 for thin-edge supersampling;
-texture anisotropy is capped at the device's supported 16×. The visitor explicitly enters before the GLB is
-requested. Data Saver can stay on the poster/directory. The renderer stops when
-idle or hidden and is disposed when leaving. No automatic camera motion occurs.
+Two bounded draws calibrate the shared viewer. WebGL fences include actual GPU
+completion before enabling supersampling at 36 ms or faster. Four consecutive
+moving frames over 26 ms trigger the lighter pass. A stall over 150 ms counts
+twice. The fallback uses at most 600,000 canvas pixels and a 512 px mirror
+without MSAA. The viewer can recover full resolution after a cooldown and
+sustained headroom during movement. During a film, upgrades wait for Walk
+to avoid reallocating a large target mid-shot. Anisotropy stays fixed up to 16×.
+Texture allocation, filtering and the underlying lighting stay intact.
+
+The nine original 128-sample Metal Cycles atlases carry complete diffuse light
+and contact shadows. A single unlit shader displays them with the same linear
+emission and UVs. Reflective gloss remains a separate pass. Fixture or light
+edits require a new Cycles bake. The full set uses native 4096 px floors,
+2048 px architecture and 1024 px furniture. The lighter set retains 2048 px
+floors and caps other maps at 1024 px. It serves mobile, Data Saver, reported
+2G/3G and devices reporting at most 4 GiB. Full DPR caps at 2 with a desktop
+minimum of 1.5 for thin-edge supersampling.
+
+The poster and collection load without a GLB. The eleven collection cards use
+720 px long-edge WebPs at low priority (1.39 MB total). Only the artwork dialog
+requests an individual full-size derivative. Source PNGs remain intact.
+Entering explicitly starts the 26-second flight after the 100% frame. Visitors
+can pause, seek or exit. Reduced motion opens Walk directly. Idle and hidden
+views stop rendering. Leaving disposes the viewer.
+
 The same `firstPersonWalk.ts` controller drives Studio, public Spaces and this
 showcase: 1.75 m eye height, accelerated 2.3 m/s walking with smooth braking,
 Movement catches up at most 250 ms per frame using collision-checked substeps of at most 50 ms; braking and FOV easing use actual elapsed time so stalled renders do not prolong them.
@@ -83,24 +97,13 @@ preferred FOV in the same renderer. The room selector and Reset change viewpoint
 an automatic flight. Artwork dialogs, window blur and hidden pages stop movement.
 Every artwork remains available without WebGL.
 
-This experiment deliberately has a separate asset allowance from Studio's
-editable-room budgets, as requested by the owner. Existing Studio GLB validators
-and quality gates are retained. Exact exported bytes and source checksums are
-recorded in [`asset-manifest.json`](./asset-manifest.json). The current desktop
-GLB is 11.6 MB; mobile is 8.5 MB. Both contain 90,660 triangles. Estimated decoded
-RGBA texture storage with mipmaps is 445 MB / 147 MB respectively, before reflection
+The Obsidian budget remains separate from Studio's editable rooms.
+[`asset-manifest.json`](./asset-manifest.json) records the source checksums,
+card derivatives and exact export sizes. The desktop GLB is 10.17 MB and the
+mobile GLB 7.02 MB. Both have 90,660 triangles. Estimated decoded RGBA texture
+storage with mipmaps is 445 MB / 147 MB respectively, before reflection
 targets, framebuffers and transient decoding memory. Physical iOS/Android
-performance still needs review. The aggregate compressed-JS release allowance
-is 610 KB, including the existing 5 KB allocation for the shared walking and
-reflection boundary and the separate 3 KB Sculpture Pavilion route/navigation
-allowance. Entry, largest-lazy-chunk, CSS and Studio asset ceilings are unchanged. Only one
-additional scene pass runs per visible moving frame, and no reflection work runs
-while idle/hidden or in Overview. The 2048/1024 reflection targets intentionally
-process about 78% more pixels than the previous 1536/768 targets, without
-adding passes or increasing the decoded asset texture estimate. Browser touch
-emulation covers arrival while looking, native drag/pinch rejection, keyboard
-look/movement, zoom and renderer-preserving mode changes; it is not physical
-phone GPU/thermal qualification.
+performance still needs review. No reflection pass runs in Overview.
 
 ## Reproduce
 
@@ -112,6 +115,7 @@ From the repository root, using the installed Blender 5.2 LTS:
 /Applications/Blender.app/Contents/MacOS/Blender -b blender/showcases/obsidian/obsidian-runtime.blend --python blender/showcases/obsidian/polish_lightmaps.py
 /Applications/Blender.app/Contents/MacOS/Blender -b blender/showcases/obsidian/obsidian.blend --python blender/showcases/obsidian/render_views.py -- --camera R1-SW --width 3840 --samples 256
 /Applications/Blender.app/Contents/MacOS/Blender -b blender/showcases/obsidian/obsidian.blend --python blender/showcases/obsidian/render_views.py -- --proofs
+node blender/showcases/obsidian/pack.mjs
 python3 blender/showcases/obsidian/manifest.py
 ```
 
@@ -122,6 +126,14 @@ actual sampling device and count for each freshly baked atlas.
 For a floor-only quality iteration, `export.py -- --reuse-architecture` reuses
 the unchanged raw architecture/furniture atlases after identical UV packing.
 Run `polish_lightmaps.py` afterwards to restore the denoised delivery atlases.
+
+After polishing, run `pack.mjs` with the locked npm dependencies and cwebp
+installed. It deduplicates identical Blender streams and compresses long index
+streams with lossless meshopt INDICES. Before writing a smaller file it checks
+that both raw and gzip sizes fall and every accessor and image decodes to the
+same bytes with Three's own decoder. A rerun skips already packed GLBs. It
+also produces low-priority card derivatives from the hash-checked original PNGs.
+Use `--dry-run` on a fresh Blender export to check without writing.
 
 After the beauty master finishes, run `prepare_images.py` with a Python runtime
 containing Pillow, then rerun `manifest.py`. It encodes a 1920 × 1280 WebP cover

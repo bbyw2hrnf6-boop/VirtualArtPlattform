@@ -67,7 +67,7 @@ describe('guided showcase visits',()=>{
     const camera=new PerspectiveCamera(55);camera.position.set(1.5,1.75,-1.5);camera.lookAt(6,1.8,-7.97);
     const states:VisitorTourState[]=[],release=vi.fn();
     const director=createShowcaseDirector({camera,navigation:createObsidianNavigation(),stops:SHOWCASE_STOPS.obsidian,flight,world:WORLD_FLIGHTS.obsidian,reduced:()=>reduced,acquire:()=>{},release,schedule:()=>{},onTour:s=>states.push(s)});
-    return {camera,director,states,release,tick:(ms:number)=>{now+=ms;director.update(now);}};
+    return {camera,director,states,release,reduceMotion:()=>{reduced=true;},tick:(ms:number)=>{now+=ms;director.update(now);}};
   }
   it('pauses without clock drift, visits collision-safe positions and releases control',()=>{
     const x=setup();x.director.startTour();
@@ -81,6 +81,19 @@ describe('guided showcase visits',()=>{
     const p=x.camera.position.clone();x.tick(9000);expect(x.camera.position.equals(p)).toBe(true);
     x.director.stepTour(1);expect(x.camera.position.toArray()).toEqual(SHOWCASE_STOPS.obsidian[1].position);
     x.director.startFlight();expect(x.director.kind()).toBe('tour');
+  });
+  it.each([false,true])('returns to Walk if reduced motion is enabled during a flight (paused: %s)',paused=>{
+    const x=setup(),start=x.camera.position.clone();
+    x.director.startFlight();
+    x.tick(2000);
+    if(paused)x.director.pause();
+    x.reduceMotion();
+    x.tick(16);
+    expect(x.director.active()).toBe(false);
+    expect(x.camera.position.equals(start)).toBe(true);
+    expect(x.release).toHaveBeenCalledOnce();
+    x.director.startFlight();
+    expect(x.director.active()).toBe(false);
   });
   it('lands a completed gallery opening at a reachable final view and restores on skip',()=>{
     const x=setup(false,ENTRY_FLIGHTS.obsidian),start=x.camera.position.clone();

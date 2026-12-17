@@ -1,10 +1,11 @@
 import { SpaceLoading } from "./components/SpaceLoading";
 import { StoryPoster } from "./features/landing/StoryPoster";
-import { ShowcaseCollection } from "./features/landing/ShowcaseCollection";
+import { ShowcaseCollection, ThreeWorldsButton } from "./features/landing/ShowcaseCollection";
 import { consumeStudioHandoff } from './services/studioHandoff';
 import { MobileStudioTools } from './features/gallery/editor/MobileStudioTools';
 import { STUDIO_TOOL_LABELS, type StudioTool } from './features/gallery/editor/mobileStudioToolsModel';
-import { catalogObject, DECOR_CATALOG, FLOOR_OPTIONS, WALL_OPTIONS } from "./features/gallery/designCatalog";
+import { FinishPalette } from "./features/gallery/editor/FinishPalette";
+import { catalogObject, CEILING_OPTIONS, DECOR_CATALOG, FLOOR_OPTIONS, LIGHTING_OPTIONS, WALL_OPTIONS } from "./features/gallery/designCatalog";
 import {
   lazy,
   Suspense,
@@ -19,7 +20,6 @@ import {
 } from "react";
 import { Logo } from "./components/Logo";
 import { SpaceShareMenu } from "./components/SpaceShareMenu";
-import { publicAssetUrl } from "./services/publicAssetUrl";
 import { FullscreenButton } from "./components/FullscreenButton";
 import { PRODUCT_BRAND } from "./config/brand";
 import { TEMPLATES } from "./features/gallery/templates";
@@ -271,22 +271,25 @@ const landingNavigate = (
 };
 const openStudioOverview = () => landingNavigate("/create", "landing_create_cta_clicked", "overview");
 
-function Header({ light = false, onSearch }: { light?: boolean; onSearch?: () => void }) {
+function Header({ light = false, choosing = false, onSearch }: { light?: boolean; choosing?: boolean; onSearch?: () => void }) {
   return (
     <header className={`site-header ${light ? "site-header--light" : ""}`}>
       <Logo dark={light} />
       <nav>
         <span className="preview-status">{PRODUCT_BRAND.previewLabel}</span>
-        {onSearch && <button className="site-header__film" aria-label="Watch the film" onClick={() => { document.getElementById("three-worlds")?.scrollIntoView({behavior:"instant"}); document.getElementById("three-worlds")?.querySelector<HTMLButtonElement>("[data-film-play][aria-pressed=false]")?.click(); }}><span>Watch the film ↗</span><span className="site-header__film-compact" aria-hidden="true">Film</span></button>}
-        {onSearch && <button className="site-header__search" onClick={onSearch} aria-label="Search public Spaces and Creators"><span>Search</span> <i aria-hidden="true">⌕</i></button>}
+        {onSearch && <ThreeWorldsButton header />}
+        {onSearch && <button className="site-header__search" onClick={onSearch} aria-label="Search public Spaces and Creators" aria-haspopup="dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+          <span>Search</span>
+        </button>}
         <a className="site-header__creators" href="/creator-hub">CREATOR HUB</a>
         <button className="site-header__demo" onClick={() => landingNavigate("/demo", "landing_example_entered", "header")}>{PRODUCT_BRAND.secondaryCta}</button>
         <AccountButton light={light} />
-        <button className="site-header__create" onClick={() => landingNavigate("/create", "landing_create_cta_clicked", "header")}>
+        {!choosing && <button className="site-header__create" onClick={() => landingNavigate("/create", "landing_create_cta_clicked", "header")}>
           <span className="site-header__create-wide">{PRODUCT_BRAND.primaryCta}</span>
           <span className="site-header__create-compact">Create</span>
           <i>↗</i>
-        </button>
+        </button>}
       </nav>
     </header>
   );
@@ -673,22 +676,21 @@ function TemplatePicker({
   }, []);
   return (
     <main className="picker">
-      <Header light />
+      <Header light choosing />
       <div className="picker-heading">
         <p className="eyebrow">{PRODUCT_BRAND.previewLabel} · Free now · Step 1 of 3</p>
         <h1>
           Choose your <em>space.</em>
         </h1>
         <p>
-          Three considered architectures. Each offers a focused material and
-          lighting palette, precise placement, and a visitor preview.
+          Choose a room, then adjust the light, finishes and layout in Studio.
         </p>
         <button
           type="button"
           className="picker-demo-button"
           onClick={() => navigate("/create/white-cube/demo")}
         >
-          <span>Fast sandbox</span>
+          <span>Studio demo</span>
           <strong>Try the White Cube with 3 sample works</strong>
           <b>↗</b>
         </button>
@@ -706,6 +708,7 @@ function TemplatePicker({
               <button
                 type="button"
                 className="template-card-main"
+                aria-label={`Start project in ${template.name}`}
                 onClick={() =>
                   onChoose(template.id, createGalleryProjectId(template.id))
                 }
@@ -713,9 +716,9 @@ function TemplatePicker({
                 <span className="template-number">{template.index}</span>
                 <div className="template-preview">
                   <img
-                    src={`./assets/templates/${template.id}-preview.webp?v=premium-v3`}
-                    width="965"
-                    height="752"
+                    src={`./assets/templates/${template.id}-preview.webp?v=studio-4`}
+                    width="1440"
+                    height="1000"
                     decoding="async"
                     alt={`${template.name} environment preview`}
                   />
@@ -724,12 +727,12 @@ function TemplatePicker({
                       {projects.length} local project{projects.length === 1 ? "" : "s"}
                     </b>
                   )}
-                  <span>Start new Project ↗</span>
+                  <span>Start project ↗</span>
                 </div>
               </button>
               <p>{template.label}</p>
               <h2>{template.name}</h2>
-              <small>{template.description}</small>
+              <small>{template.bestFor}</small>
               <dl className="template-environment-facts">
                 <div><dt>Scale</dt><dd>{template.dimensions[0]} × {template.dimensions[1]} m</dd></div>
                 <div><dt>Light</dt><dd>{template.defaultLighting}</dd></div>
@@ -757,7 +760,7 @@ function TemplatePicker({
         })}
       </div>
       <p className="picker-footnote">
-        Three working environments · Every template opens in {PRODUCT_BRAND.name} Studio.
+        Every template opens in {PRODUCT_BRAND.name} Studio.
       </p>
     </main>
   );
@@ -902,6 +905,8 @@ function Studio({
   const [curationScope, setCurationScope] = useState<CurationScope>("room");
   const curationRecent = useRef<string[]>([]);
   const [objectSearch, setObjectSearch] = useState("");
+  const matchingObjects = DECOR_CATALOG.filter(item =>
+    `${item.name} ${item.size}`.toLowerCase().includes(objectSearch.trim().toLowerCase()));
   const [curationError, setCurationError] = useState<string>();
   const [wallFocus, setWallFocus] = useState<WallFocusRequest>();
   const [placementNotice, setPlacementNotice] = useState<string>();
@@ -945,6 +950,15 @@ function Studio({
   );
   const editorMode = useRef<"arrange" | "walk">("arrange");
   const sceneCapture = useRef<GallerySceneCapture | null>(null);
+  // Inspectors follow long lists. Reveal the controls once per selection,
+  // never during a transform or while typing in an inspector field.
+  useLayoutEffect(() => {
+    if (!mobileTool) return;
+    const inspecting = mobileTool === 'objects' && selectedDecorId || mobileTool === 'artwork' && selectedId;
+    const done = inspecting ? toolPanel.current?.querySelector<HTMLButtonElement>(".placement .inspector-done") : null;
+    done?.scrollIntoView({ block: "start", behavior: "instant" });
+    if (document.activeElement?.matches("button:focus-visible")) (done ?? toolSheetHandle.current)?.focus({ preventScroll: true });
+  }, [selectedId, selectedDecorId, mobileTool]);
   const selected = draft.artworks.find((item) => item.id === selectedId);
   const selectedDecor = draft.decor.find((item) => item.id === selectedDecorId);
   const roomTemplate =
@@ -1143,7 +1157,10 @@ function Studio({
     setSelectedDecorId(undefined);
     setPlacementNotice(undefined);
     setPlacementError(undefined);
-    if (usesCompactInteractionLayout()) setToolSheet("peek");
+    if (usesCompactInteractionLayout()) {
+      setToolSheet("peek");
+      toolDockButtons.current[lastTool.current]?.focus();
+    }
     setMobileTool(null);
   }, []);
   const update = <K extends keyof GalleryDraft>(
@@ -1350,8 +1367,7 @@ function Studio({
     }
     setDraft({ ...draft, decor: [...draft.decor, placement] });
     setPlacementError(undefined);
-    setSelectedDecorId(item.id);
-    setSelectedId(undefined);
+    selectDecor(item.id);
   };
   const runAutoArrange = async () => {
     if (curating || uploading) return;
@@ -1899,9 +1915,7 @@ function Studio({
 
   const editorAlert = publishError ?? placementError;
   const cycleToolSheet = () =>
-    setToolSheet((current) =>
-      current === "peek" ? "half" : current === "half" ? "full" : "peek",
-    );
+    toolSheet === "full" ? finishMaterialEditing() : setToolSheet(toolSheet === "peek" ? "half" : "full");
   return (
     <main className="studio" data-mobile-tool={toolSheet === 'peek' ? '' : mobileTool ?? ''}>
       <h1 className="visually-hidden">LIEUVA Studio — {draft.title || "Untitled Project"}</h1>
@@ -2290,26 +2304,16 @@ function Studio({
                   </button>
                 </div>
                 <p className="inspector-subhead">Frame</p>
-                <Choice
-                  options={ARTWORK_FRAME_OPTIONS.map((option) => option.id)}
-                  labels={Object.fromEntries(
-                    ARTWORK_FRAME_OPTIONS.map((option) => [option.id, option.label]),
-                  )}
+                <FinishPalette
+                  options={ARTWORK_FRAME_OPTIONS}
                   value={selected.frame ?? "black"}
-                  onChange={(frame) =>
-                    updateArtwork({ frame: frame as Artwork["frame"] })
-                  }
+                  onChange={(frame) => updateArtwork({ frame })}
                 />
                 <p className="inspector-subhead">Mat</p>
-                <Choice
-                  options={ARTWORK_MAT_OPTIONS.map((option) => option.id)}
-                  labels={Object.fromEntries(
-                    ARTWORK_MAT_OPTIONS.map((option) => [option.id, option.label]),
-                  )}
+                <FinishPalette
+                  options={ARTWORK_MAT_OPTIONS}
                   value={selected.mat ?? "none"}
-                  onChange={(mat) =>
-                    updateArtwork({ mat: mat as Artwork["mat"] })
-                  }
+                  onChange={(mat) => updateArtwork({ mat })}
                 />
                 <label>
                   Fine placement
@@ -2491,91 +2495,44 @@ function Studio({
             )}
           </section>
           <Accordion title="02 · Walls" tool="walls" mobileActive={mobileTool === 'walls'}>
-            <p className="object-help">
-              Choose a wall colour or an architectural material. Changes appear
-              immediately in the room.
-            </p>
-            <Swatches
+            <p className="object-help">Choose a finish to see it on the walls.</p>
+            <FinishPalette
               options={WALL_OPTIONS}
               value={draft.wall}
+              onChange={(value) => update("wall", value)}
               onDone={finishMaterialEditing}
-              onChange={(value) =>
-                update("wall", value as GalleryDraft["wall"])
-              }
             />
           </Accordion>
           <Accordion title="03 · Floor" tool="floor" mobileActive={mobileTool === 'floor'}>
-            <p className="object-help">
-              Stone, timber, tile or cork. Choose a finish and compare it
-              directly in the room; Undo takes you back.
-            </p>
-            <Swatches
+            <p className="object-help">Compare finishes in the room. Undo restores the previous floor.</p>
+            <FinishPalette
               options={FLOOR_OPTIONS}
               value={draft.floor}
+              onChange={(value) => update("floor", value)}
               onDone={finishMaterialEditing}
-              onChange={(value) =>
-                update("floor", value as GalleryDraft["floor"])
-              }
             />
           </Accordion>
           <Accordion title="04 · Ceiling design" tool="ceiling" mobileActive={mobileTool === 'ceiling'}>
-            <p className="object-help">
-              The roof follows the wall finish automatically. Choose one
-              considered interior ceiling system.
-            </p>
-            <Swatches
-              options={[
-                [
-                  "gallery",
-                  "linear-gradient(135deg,#f3f1ea,#d8d5cd)",
-                  "modern",
-                ],
-                [
-                  "warm",
-                  "linear-gradient(135deg,#d5c2a5,#8b7456)",
-                  "luxury coffers",
-                ],
-                [
-                  "dark",
-                  "linear-gradient(135deg,#20231f 38%,#e3c183 42%,#1a1c19 47%)",
-                  "LED light strips",
-                ],
-                [
-                  "skylight",
-                  "linear-gradient(135deg,#d8edf4 30%,#fff 34%,#b6d4df 72%)",
-                  "luminous skylight",
-                ],
-                [
-                  "vaulted",
-                  "radial-gradient(ellipse at 50% 100%,#eee8dc 0 45%,#b9aa91 48% 55%,#6d6559 58%)",
-                  "barrel vault",
-                ],
-              ]}
+            <p className="object-help">Look up in Walk preview to see the ceiling.</p>
+            <FinishPalette
+              options={CEILING_OPTIONS}
               value={draft.ceiling ?? "gallery"}
+              onChange={(value) => update("ceiling", value)}
               onDone={finishMaterialEditing}
-              onChange={(value) =>
-                update("ceiling", value as NonNullable<GalleryDraft["ceiling"]>)
-              }
             />
           </Accordion>
           <Accordion title="05 · Lighting" tool="lighting" mobileActive={mobileTool === 'lighting'}>
-            <p className="object-help">
-              Ceiling ambience is installed automatically. Every spotlight
-              follows an artwork when you reposition it.
-            </p>
-            <Choice
-              options={["daylight", "museum", "evening"]}
+            <p className="object-help">Each spotlight follows its artwork as you move it.</p>
+            <FinishPalette
+              options={LIGHTING_OPTIONS}
               value={draft.lighting}
-              onChange={(value) =>
-                update("lighting", value as GalleryDraft["lighting"])
-              }
+              onChange={(value) => update("lighting", value)}
+              onDone={finishMaterialEditing}
             />
           </Accordion>
           <Accordion title="06 · Objects" tool="objects" mobileActive={mobileTool === 'objects'}>
             <p className="object-help">
-              Add an object, then drag it directly in the room or click an empty
-              floor position. Selecting a card already in the room opens that object,
-              without adding a duplicate.
+              Choose an object to add or edit it. Drag it in the room or click the floor to place it.
             </p>
             <p
               className={`object-limit ${draft.decor.length >= MAX_DECOR_OBJECTS ? "is-full" : ""}`}
@@ -2587,8 +2544,11 @@ function Studio({
                 : ""}
             </p>
             <input type="search" className="catalog-control" aria-label="Find an object" placeholder="Find an object…" value={objectSearch} onChange={(event) => setObjectSearch(event.target.value)} />
+            {!matchingObjects.length && (
+              <button type="button" className="catalog-control" onClick={() => setObjectSearch("")}>No matches · Show all objects</button>
+            )}
             <div className="object-grid">
-              {DECOR_CATALOG.filter(item => `${item.name} ${item.size}`.toLowerCase().includes(objectSearch.trim().toLowerCase())).map((item) => (
+              {matchingObjects.map((item) => (
                 <button
                   key={item.id}
                   disabled={draft.decor.length >= MAX_DECOR_OBJECTS && !catalogObject(draft.decor, item.id)}
@@ -2598,9 +2558,7 @@ function Studio({
                   <span
                     className={`object-thumbnail object-thumbnail--${item.id}`}
                     aria-hidden="true"
-                  >
-                    <i />
-                  </span>
+                  />
                   <span>
                     <strong>{item.name}</strong>
                     <small>{catalogObject(draft.decor, item.id) ? "In room · Select to edit" : item.size}</small>
@@ -3258,86 +3216,17 @@ function Accordion({
   mobileActive?: boolean;
 }) {
   return (
-    <details data-studio-tool={tool} open={mobileActive || undefined}>
+    <details data-studio-tool={tool} open={mobileActive || undefined}
+      onToggle={({ currentTarget: panel }) => {
+        if (mobileActive || !panel.open || usesCompactInteractionLayout()) return;
+        panel.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }}>
       <summary>
         {title}
-        <span>＋</span>
+        <span aria-hidden="true" />
       </summary>
       <div className="detail-content">{children}</div>
     </details>
-  );
-}
-const FLOOR_SWATCH_IMAGES: Record<string, string> = {
-  concrete: "premium-v3/honed-concrete",
-  "dark-concrete": "aura-graphite-concrete-v5",
-  microcement: "aura-greige-microcement-v5",
-  slate: "aura-black-slate-v3",
-  "travertine-floor": "premium-v3/honed-limestone",
-  marble: "aura-calacatta-marble-v4",
-  "black-marble": "aura-nero-marquina-v2",
-  walnut: "aura-american-walnut-v2",
-  oak: "premium-v3/natural-oak",
-  terrazzo: "aura-light-terrazzo-v3",
-  "dark-oak": "aura-smoked-oak-v2",
-};
-
-function Swatches({
-  options,
-  value,
-  onChange,
-  onDone,
-}: {
-  options: [string, string, string?][];
-  value: string;
-  onChange: (value: string) => void;
-  onDone?: () => void;
-}) {
-  return (
-    <div className="swatches">
-      <p className="object-help swatch-current">Selected: {options.find(([name]) => name === value)?.[2] ?? value}</p>
-      {onDone && <button type="button" className="inspector-done material-done" onClick={onDone}>Done · Back to room</button>}
-      {options.map(([name, color, label]) => (
-        <button
-          type="button"
-          key={name}
-          className={value === name ? "active" : ""}
-          aria-pressed={value === name}
-          onClick={() => onChange(name)}
-        >
-          <i aria-hidden="true" style={{ background: options === FLOOR_OPTIONS && FLOOR_SWATCH_IMAGES[name]
-            ? `url("${publicAssetUrl(`assets/materials/${FLOOR_SWATCH_IMAGES[name]}.webp`)}") center / cover`
-            : color }} />
-          <span>{label || name}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-function Choice({
-  options,
-  labels,
-  value,
-  onChange,
-}: {
-  options: string[];
-  labels?: Record<string, string>;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="choices">
-      {options.map((item) => (
-        <button
-          type="button"
-          key={item}
-          className={value === item ? "active" : ""}
-          aria-pressed={value === item}
-          onClick={() => onChange(item)}
-        >
-          {labels?.[item] ?? item}
-        </button>
-      ))}
-    </div>
   );
 }
 

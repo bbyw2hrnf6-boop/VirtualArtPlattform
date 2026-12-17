@@ -9,6 +9,18 @@ const test = base.extend({
   },
 });
 
+test('home navigation keeps the Create action in view across compact widths', async ({ page }) => {
+  await page.goto('/');
+  const header = page.locator('.landing .site-header');
+  for (const width of [320, 390, 700, 900, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(header.locator('.site-header__create')).toBeInViewport({ ratio: 1 });
+    await expect(header.locator('.site-header__demo')).toBeVisible({ visible: width > 990 });
+    await expect(header.locator('.site-header__creators')).toBeVisible({ visible: width > 840 });
+    expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
 async function expectStoryFrame(scene: Locator, progress: number) {
   // DOM chapter state changes immediately; shader/reflection work settles later.
   await expect.poll(async () => Number(await scene.getAttribute('data-presentation-progress')),
@@ -374,6 +386,9 @@ test('mobile Studio materials can be applied, dismissed and undone', async ({ pa
   await canvas.evaluate(el => { el.dataset.testIdentity = 'persistent'; });
   await page.getByRole('button', { name: 'Edit floor', exact: true }).click();
   await expect(page.getByRole('button', {name:/^Done · Back to room/})).toBeInViewport();
+  const oak = page.getByRole('button', { name: 'natural oak', exact: true });
+  await expect(oak.locator('i')).toHaveCSS('background-image', /studio-finishes-v1\.webp/);
+  await expect(oak).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Editor tools are half. Change panel size' }).click();
   // Hold the actual material image, not just the UI swatch. Completion must
   // redraw even after the earlier geometry/material update has been submitted.
@@ -387,7 +402,8 @@ test('mobile Studio materials can be applied, dismissed and undone', async ({ pa
   });
   let pendingFrames: number;
   try {
-    await page.getByRole('button', { name: 'natural oak', exact: true }).click();
+    await oak.click();
+    await expect(oak).toHaveAttribute('aria-pressed', 'true');
     await expect(scene).toHaveAttribute('data-floor', 'oak');
     await expect.poll(() => requested).toBe(true);
     await expect(scene).toHaveAttribute('data-render-idle', 'false');
@@ -409,6 +425,18 @@ test('mobile Studio materials can be applied, dismissed and undone', async ({ pa
   await expect(page.locator('.tool-panel')).toHaveAttribute('data-mobile-tool', 'ceiling');
   await page.getByRole('button', { name: 'Close tools', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit more', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Objects', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Find an object' });
+  await search.fill('no-such-object');
+  await page.getByRole('button', { name: 'No matches · Show all objects' }).click();
+  await expect(search).toHaveValue('');
+  await page.locator('.object-grid').getByRole('button', { name: /Olive tree/ }).click();
+  const done = page.getByRole('button', { name: /^Done editing object/ });
+  await expect(done).toBeInViewport();
+  await done.click();
+  await expect(page.getByRole('button', { name: 'Edit more', exact: true })).toBeFocused();
+  await expect(canvas).toHaveAttribute('data-test-identity', 'persistent');
   await page.getByRole('button', { name: 'Walk preview', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Studio tools' })).toBeHidden();
   await page.getByRole('button', { name: 'Arrange', exact: true }).click();

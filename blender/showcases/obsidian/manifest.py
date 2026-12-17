@@ -55,7 +55,9 @@ for item in source['artworks']:
     original = HERE / 'source' / item['path']
     record = identity(original)
     assert record['sha256'] == item['sha256'], f'Changed supplied artwork: {original}'
-    artwork.append({'id': item['id'], 'original': record, 'delivery': identity(PUBLIC / 'artworks' / (item['id'] + '.webp'))})
+    artwork.append({'id': item['id'], 'original': record,
+                    'delivery': identity(PUBLIC / 'artworks' / (item['id'] + '.webp')),
+                    'card': identity(PUBLIC / 'cards-v1' / (item['id'] + '.webp'))})
 layout = json.loads((HERE / 'source/layout.json').read_text())
 assert len(layout['cameras']) == 30
 assert all((HERE / 'proofs' / (camera['id'] + '.png')).exists() for camera in layout['cameras'])

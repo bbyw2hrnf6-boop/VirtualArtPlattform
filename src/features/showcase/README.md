@@ -27,10 +27,13 @@ same stage toolbar targets that scene for Full screen, so share and exit-fullscr
 controls remain available while immersed. These showcase URLs are public demos,
 not published Studio Spaces; do not route them through gallery IDs or ACLs.
 
-Entering Obsidian or Sculpture Pavilion starts a **26/28-second opening flight**
-once their scene is ready. Pause, scrub or Exit flight stays available; direct
-camera input cancels the film. Reduced motion enters free Walk without autoplay.
-Forest offers an optional **38-second flight** over the clearing and planted
+Each poster has one entry button. **Enter the exhibition** opens Obsidian (26 s)
+or Sculpture Pavilion (28 s). **Enter the house** opens Forest Fold House (38 s).
+All three begin with a skippable flight after the completed progress bar and
+the first flight frame. Pause, scrub, exit and replay stay available inside.
+Direct camera input cancels the film. Reduced motion enters free Walk and
+returns to Walk if enabled during an active or paused flight.
+Forest's opening flight crosses the clearing and planted
 roof, approaching the real upper entry, visiting the glass bridge/studio,
 descending the U stair and crossing both ground-floor doorways before the garden
 reveal. It avoids the former cuts through walls and slabs and widens interior FOV.

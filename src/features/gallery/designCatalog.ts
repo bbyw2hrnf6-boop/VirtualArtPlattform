@@ -1,42 +1,58 @@
-import type { DecorPlacement, DecorId, FloorFinish, WallFinish } from "./types";
+import type { CeilingFinish, DecorPlacement, DecorId, FloorFinish, LightingPreset, WallFinish } from "./types";
 
-export const WALL_OPTIONS: [WallFinish, string, string][] = [
-  ["chalk", "linear-gradient(135deg,#f1eee6,#cfcac0)", "plaster"],
-  ["warm", "linear-gradient(135deg,#c99478,#8f5545)", "clay limewash"],
-  ["light-concrete", "linear-gradient(135deg,#d6d6d4,#aeb0b0)", "light concrete"],
-  ["charcoal", "linear-gradient(135deg,#3a3c39,#202220)", "dark concrete"],
-  ["microcement", "linear-gradient(135deg,#a9a398,#777970)", "greige microcement"],
-  ["limestone", "linear-gradient(135deg,#e4bb72,#b67832)", "gold sandstone"],
-  ["oak-slats", "repeating-linear-gradient(90deg,#b58d5c 0 8px,#1f1b17 9px 12px)", "light oak slats"],
-  ["black-slats", "repeating-linear-gradient(90deg,#272827 0 8px,#050606 9px 12px)", "black oak slats"],
-  ["marble-wall", "linear-gradient(135deg,#f0eee8 38%,#9b9d99 40%,#e3e0d8 43%)", "white marble"],
-  ["dark-stone", "linear-gradient(135deg,#15241f,#445148 52%,#202a25)", "green stone"],
-              
-  ["travertine", "#d7cbb6", "roman travertine"],
-  ["linen", "#c8c0b3", "woven linen"],
-  ["sage", "#8c9b88", "sage plaster"],
-  ["ink-blue", "#344752", "ink blue paint"],
-  ["dusty-rose", "#b98f89", "rose limewash"],
-  ["sand", "#c7b697", "sand plaster"],
+// Stable tile numbers in studio-finishes-v1.webp, independent of display order.
+// Regenerate with node scripts/studio-swatches.mjs after changing the samples.
+export type FinishOption<T extends string = string> = [id: T, tile: number, label: string];
+
+export const WALL_OPTIONS: FinishOption<WallFinish>[] = [
+  ["chalk", 0, "plaster"],
+  ["warm", 1, "clay limewash"],
+  ["light-concrete", 2, "light concrete"],
+  ["charcoal", 3, "dark concrete"],
+  ["microcement", 4, "greige microcement"],
+  ["limestone", 5, "gold sandstone"],
+  ["oak-slats", 6, "light oak slats"],
+  ["black-slats", 7, "black oak slats"],
+  ["marble-wall", 8, "white marble"],
+  ["dark-stone", 9, "green stone"],
+  ["travertine", 10, "roman travertine"],
+  ["linen", 11, "woven linen"],
+  ["sage", 12, "sage plaster"],
+  ["ink-blue", 13, "ink blue paint"],
+  ["dusty-rose", 14, "rose limewash"],
+  ["sand", 15, "sand plaster"],
 ];
 
-export const FLOOR_OPTIONS: [FloorFinish, string, string][] = [
-  ["concrete", "linear-gradient(135deg,#777672,#a7a39a)", "mineral concrete"],
-  ["dark-concrete", "linear-gradient(135deg,#303231,#595b58)", "dark polished concrete"],
-  ["microcement", "linear-gradient(135deg,#b8aa95,#8e8272)", "warm microcement"],
-  ["slate", "linear-gradient(135deg,#171918,#444845 48%,#222422)", "black slate"],
-  ["travertine-floor", "repeating-linear-gradient(0deg,#d8c8aa 0 3px,#e9ddc8 4px 9px)", "beige travertine"],
-  ["marble", "linear-gradient(135deg,#ece9e1 35%,#8c8f8c 37%,#e2ded4 40%)", "white marble"],
-  ["black-marble", "linear-gradient(135deg,#111 35%,#b8b8b3 37%,#191919 40%)", "black marble"],
-  ["walnut", "repeating-linear-gradient(0deg,#392116 0 8px,#6b4028 9px 16px)", "walnut"],
-  ["oak", "repeating-linear-gradient(90deg,#c59a66 0 12px,#d6b17f 13px 25px)", "natural oak"],
-  ["terrazzo", "radial-gradient(circle at 20% 25%,#777 0 2px,transparent 3px),radial-gradient(circle at 65% 70%,#b78f76 0 2px,#d8d4ca 3px)", "light terrazzo"],
-              
-  ["dark-oak", "#443329", "smoked oak"],
-  ["cork", "#aa8153", "natural cork"],
-  ["terracotta", "#a65f43", "terracotta tile"],
-  ["basalt-terrazzo", "radial-gradient(circle at 30% 40%,#d2b999 0 2px,#303536 3px)", "basalt terrazzo"],
-  ["parquet", "repeating-conic-gradient(#b58b61 0 25%,#88613e 0 50%) 0/16px 16px", "basketweave oak"],
+export const FLOOR_OPTIONS: FinishOption<FloorFinish>[] = [
+  ["concrete", 16, "mineral concrete"],
+  ["dark-concrete", 17, "dark polished concrete"],
+  ["microcement", 18, "warm microcement"],
+  ["slate", 19, "black slate"],
+  ["travertine-floor", 20, "beige travertine"],
+  ["marble", 21, "white marble"],
+  ["black-marble", 22, "black marble"],
+  ["walnut", 23, "walnut"],
+  ["oak", 24, "natural oak"],
+  ["terrazzo", 25, "light terrazzo"],
+  ["dark-oak", 26, "smoked oak"],
+  ["cork", 27, "natural cork"],
+  ["terracotta", 28, "terracotta tile"],
+  ["basalt-terrazzo", 29, "basalt terrazzo"],
+  ["parquet", 30, "basketweave oak"],
+];
+
+export const CEILING_OPTIONS: FinishOption<CeilingFinish>[] = [
+  ["gallery", 31, "modern"],
+  ["warm", 32, "luxury coffers"],
+  ["dark", 33, "LED light strips"],
+  ["skylight", 34, "luminous skylight"],
+  ["vaulted", 35, "barrel vault"],
+];
+
+export const LIGHTING_OPTIONS: FinishOption<LightingPreset>[] = [
+  ["daylight", 36, "daylight"],
+  ["museum", 37, "museum"],
+  ["evening", 38, "evening"],
 ];
 
 export const DECOR_CATALOG: Array<{ id: DecorId; name: string; size: string }> = [

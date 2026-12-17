@@ -12,6 +12,8 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await page.goto('/#/showcase/forest-fold-house');
       await expect(page.getByRole('heading',{name:'Forest Fold House.'})).toBeVisible();
       await expect(page.getByRole('button',{name:'Enter the house'})).toBeEnabled();
+      await expect(page.locator('.obsidian__entrance button')).toHaveCount(1);
+      await expect(page.locator('.obsidian__status')).toContainText('38-second opening flight');
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
       await expect(page.locator('.obsidian__poster')).toHaveAttribute('src',/dusk-hd\.webp$/);
       const photos=page.locator('.forest-house__photos a');
@@ -91,8 +93,12 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await page.getByRole('button',{name:'Enter the house'}).click();
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
       await expect(scene).toHaveAttribute('data-ready','true',{timeout:90_000});
-      await expect(page.getByLabel('House room')).toBeVisible();
       await checkProgress();
+      await expect(page.getByRole('button',{name:'Pause flight',exact:true})).toBeVisible();
+      await page.getByRole('button',{name:'Exit flight',exact:true}).click();
+      await expect(page.getByLabel('House room')).toBeVisible();
+      await expect(canvas).toBeFocused();
+      await expect(scene).toHaveAttribute('data-camera-owner','visitor');
       await expect(scene).toHaveAttribute('data-idle','true');
       expect(nightRequests).toEqual([]);
       // A missing optional light study must leave the current day view intact

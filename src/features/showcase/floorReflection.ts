@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
+/** A horizontal mirror reverses X but keeps the projected floor's Y.
+ * The highest possible floor ray is the horizon, padded by the maximum
+ * six-texel polish radius plus filtering. Never crop an unfamiliar view. */
+export function obsidianReflectionRows(camera: THREE.Camera, size: number) {
+  const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+  if (p[11] !== -1 || m[5] <= 0 || Math.abs(m[1]) > 1e-6) return size;
+  const horizon = p[5] * m[9] / m[5] - p[9];
+  return Math.min(size, Math.max(0, Math.ceil((1 + horizon) * size / 2)) + 8);
+}
+
 /** One clipped planar pass for the continuous floor. Diffuse transport and
  * contact shadows stay in the Cycles bake; only the moving glossy lobe is added. */
 export function createFloorReflection(compact: boolean, options?: { geometry: THREE.BufferGeometry; center: THREE.Vector3; seamless: boolean; water?: boolean }) {
@@ -63,10 +73,17 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
             light += texture2D(tDiffuse, uv + vec2(radius.x, -radius.y)).rgb * .06;
             light += texture2D(tDiffuse, uv + vec2(-radius.x, radius.y)).rgb * .06;
           }
-          vec2 grid = abs(fract(floorWorld.xz + .5) - .5);
-          float joint = smoothstep(.0008, .002 + max(fwidth(grid.x), fwidth(grid.y)), min(grid.x, grid.y));
+          // Each metre contains a 2 mm recessed joint. Filter its coverage
+          // along each axis so a distant seam cannot darken an entire pixel.
+          float joint = .72;
+          if (!seamless) {
+            vec2 grid = abs(fract(floorWorld.xz + .5) - .5);
+            vec2 footprint = max(fwidth(floorWorld.xz), vec2(.0001));
+            vec2 covered = clamp((.001 - grid) / footprint + .5, vec2(0.), min(vec2(1.), .002 / footprint));
+            joint = (1. - covered.x) * (1. - covered.y);
+          }
           float fresnel = water ? .0204 + .9796 * pow(grazing, 5.0) : (.08 + .65 * pow(grazing, 4.0)) * mix(.94, 1.0, polish);
-          gl_FragColor = vec4(light, fresnel * (water ? 1.0 : (seamless ? .72 : joint)));
+          gl_FragColor = vec4(light, fresnel * (water ? 1.0 : joint));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -78,6 +95,17 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
     const texture = floor.getRenderTarget().texture;
     texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
+  }
+  if (!options) {
+    // Obsidian's 2048² planar pass only needs rows the floor can sample.
+    // Keep the entire viewport and projection so the gloss stays registered.
+    const target = floor.getRenderTarget();
+    const draw = floor.onBeforeRender;
+    target.scissorTest = true;
+    floor.onBeforeRender = function (...args) {
+      target.scissor.set(0, 0, target.width, obsidianReflectionRows(args[2], target.height));
+      draw.apply(this, args);
+    };
   }
   floor.name = 'Obsidian planar floor reflection';
   floor.rotation.x = -Math.PI / 2;

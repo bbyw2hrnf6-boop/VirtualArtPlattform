@@ -16,6 +16,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await expect(scene).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
       await page.getByRole('button', { name: 'Exit flight', exact: true }).click();
       await expect(canvas).toBeFocused();
+      await expect(scene).toHaveAttribute('data-position', '1.500,1.750,-1.500');
       await expect(page.locator('.visitor-controls')).toBeVisible();
       await expect(page.getByRole('button', { name: /Controls How to explore/ })).toHaveCount(0);
       await expect(page.getByText(/W\/S move/)).toHaveCount(0);
@@ -110,7 +111,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.getByRole('button', { name: 'Open artwork list, 11 works', exact: true }).click();
-      await page.getByRole('button', { name: /Canopy of Tomorrow/ }).click();
+      const card = page.getByRole('button', { name: /Canopy of Tomorrow/ });
+      await expect(card.getByRole('img')).toHaveAttribute('src', /cards-v1\/A01\.webp$/);
+      await card.click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('img')).toHaveAttribute('src', /A01.webp$/);
@@ -127,7 +130,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
 }
 
 test('Obsidian keeps the collection available when WebGL assets fail', async ({ page }) => {
-  await page.route('**/obsidian-*.glb', route => route.abort());
+  await page.route(/\/obsidian-[^/]+\.glb(?:\?.*)?$/, route => route.abort());
   await page.goto('/#/showcase/obsidian');
   await page.getByRole('button', { name: 'Enter the exhibition' }).click();
   await expect(page.getByRole('status')).toContainText('The 3D view could not load');

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { loadShowcaseModel } from './showcaseModel';
 import { loadShowcaseProbes } from './pavilionProbes';
-import { pavilionSurface, prepareGlazing } from './showcaseMaterials';
+import { bakedSurface, prepareGlazing } from './showcaseMaterials';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createFirstPersonWalk } from '../gallery/scene/firstPersonWalk';
 import { fitArrangeCamera, arrangeZoomLimit } from '../gallery/scene/arrangeCamera';
@@ -38,7 +38,7 @@ export interface ShowcaseSceneConfig {
   assetVersion?: string;
 }
 const obsidianConfig: ShowcaseSceneConfig = {
-  id: 'obsidian', title: 'Obsidian', rooms: data.rooms, bounds: obsidianBounds,
+  id: 'obsidian', title: 'Obsidian', rooms: data.rooms, bounds: obsidianBounds, assetVersion: '?v=2',
   size: [34,8,4.5], center: [17,0,-4], navigation: createObsidianNavigation,
   roomAt: position => position.x < 12 ? 0 : position.x < 22 ? 1 : 2,
 };
@@ -91,13 +91,14 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
     scene.background = new THREE.Color(config.architecture ? '#acb7bb' : config.sculpture ? '#cac2b2' : '#100e0b');
     if (forestSky) scene.background = forestSky.day;
     const abort = new AbortController();
-    // Both forest tiers share the exact meshopt geometry. Keep the 4K set
-    // off memory-constrained desktops and honour the browser's data saver.
+    // Keep Forest and Obsidian 4K maps off low-memory desktops and
+    // honour data saver. Both tiers share the same geometry.
     const device = navigator as Navigator & {deviceMemory?:number; connection?:{saveData?:boolean;effectiveType?:string}};
     const light = compact || (device.deviceMemory ?? 8) <= 4 || !!device.connection?.saveData || /2g|3g/.test(device.connection?.effectiveType ?? '');
     const separate = Boolean(forestSky);
     const assetRoot = `/assets/showcases/${config.id}/${separate ? 'desktop-v6/' : ''}`;
-    const filename = separate ? `forest-${light ? 'mobile' : 'desktop'}-v9.gltf` : `${config.id}-${compact ? 'mobile' : 'desktop'}${config.sculpture ? '-v3' : ''}.glb`;
+    const mobile = config.sculpture ? compact : light;
+    const filename = separate ? `forest-${mobile ? 'mobile' : 'desktop'}-v9.gltf` : `${config.id}-${mobile ? 'mobile' : 'desktop'}${config.sculpture ? '-v3' : ''}.glb`;
     const probes = detailed ? loadShowcaseProbes(abort.signal, separate) : undefined;
     // Start transfer before building the walking graph and controls.
     const loading = loadShowcaseModel(assetRoot, filename + (config.assetVersion ?? ''), abort.signal, value => onProgress?.(value));
@@ -318,7 +319,7 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
       // Include synchronous drawing as well as queued GPU latency. Measuring
       // only the next RAF wait misses software renderers that block render().
       // Idle time stays excluded; the same measurement applies to every device.
-      if (detailed && readyNotified) {
+      if (readyNotified) {
         // Local diagnostic only. Passive sampling must never wake an idle scene.
         if (now-lastDraw < 250 && host.dataset.idle === 'false') {
           movingTime += now-lastDraw;
@@ -331,10 +332,10 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
       }
       if (model) {
         const workload = Math.max((fullPixelRatio() / balancedPixelRatio()) ** 2, reflection ? (fullReflectionSize / 512) ** 2 : 1);
-        // Avoid reallocating both canvas and water target during the approach.
-        // Free exploration can still recover to full resolution.
+        // Calibrate Obsidian at full quality when supported, then avoid
+        // reallocating a 2048² mirror halfway through its short opening shot.
         const flying = readyNotified ? director.kind() === 'flight' : startInFlight;
-        const steady = forestSky && flying && (compact || host.clientWidth * host.clientHeight > 1_000_000);
+        const steady = flying && (forestSky ? compact || host.clientWidth * host.clientHeight > 1_000_000 : !detailed && readyNotified);
         const change = resolution.sample(now, now - scheduledAt + renderCost, renderCost, workload, !steady);
         if (change !== undefined) quality(change);
       }
@@ -477,8 +478,8 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
           object.userData.walk_surface ??= object.parent?.userData.walk_surface;
           object.userData.baked_diffuse ??= object.parent?.userData.baked_diffuse;
           if (!(object instanceof THREE.Mesh)) return;
-          if (config.sculpture && object.userData.baked_diffuse && !Array.isArray(object.material))
-            object.material = pavilionSurface(object.material);
+          if (!config.architecture && object.userData.baked_diffuse && !Array.isArray(object.material))
+            object.material = bakedSurface(object.material);
           if (forestSky) {
             object.updateMatrix(); object.matrixAutoUpdate = false;
             if (object instanceof THREE.InstancedMesh && !object.userData.walk_surface)

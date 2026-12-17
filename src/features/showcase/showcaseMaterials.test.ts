@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { DoubleSide, FrontSide, MeshBasicMaterial, MeshStandardMaterial, ShaderLib, Texture, type WebGLRenderer } from 'three';
-import { pavilionSurface, prepareGlazing } from './showcaseMaterials';
+import { bakedSurface, prepareGlazing } from './showcaseMaterials';
 
 describe('showcase surface response', () => {
-  it('keeps Cycles transport and UVs intact and leaves artwork on the PBR path', () => {
+  it.each(['A_floor_transport', 'R1_floor_baked'])('keeps %s intact and leaves artwork on the PBR path', name => {
     const panel = new MeshStandardMaterial({ color: 0, emissive: 0xffffff, emissiveIntensity: 2,
       emissiveMap: new Texture(), side: DoubleSide });
-    expect(pavilionSurface(panel)).toBe(panel);
-    panel.name = 'A_floor_transport';
-    const baked = pavilionSurface(panel) as MeshBasicMaterial;
+    expect(bakedSurface(panel)).toBe(panel);
+    panel.name = name;
+    const baked = bakedSurface(panel) as MeshBasicMaterial;
     expect(baked.isMeshBasicMaterial).toBe(true);
     expect(baked.map).toBe(panel.emissiveMap);
     expect(baked.color.r).toBe(2);
     expect(baked.side).toBe(DoubleSide);
     panel.color.set(0x887766);
-    expect(pavilionSurface(panel)).toBe(panel);
+    expect(bakedSurface(panel)).toBe(panel);
   });
 
   it('uses a single Fresnel-weighted glass interface only on transparent house panes', () => {

@@ -1,5 +1,28 @@
-import { lazy, Suspense } from 'react';
-const ThreeWorldStory = lazy(() => import('./ThreeWorldStory'));
+import { lazy, Suspense } from "react";
+import { useReducedMotion } from "../showcase/useReducedMotion";
+
+const ThreeWorldStory = lazy(() =>
+  import("./ImmediateLandingSections").then(({ ThreeWorldStory }) => ({ default: ThreeWorldStory })),
+);
+
+function visitWorlds() {
+  const film = document.getElementById("three-worlds");
+  const target = film?.dataset.motion === "full" ? film : document.querySelector<HTMLElement>(".showcase-card__media");
+  target?.scrollIntoView({ behavior: "instant" });
+  target?.focus({ preventScroll: true });
+  film?.querySelector<HTMLButtonElement>("[data-film-play]")?.click();
+}
+
+export function ThreeWorldsButton({ header = false }: { header?: boolean }) {
+  const reduced = useReducedMotion();
+  const label = reduced ? "Explore showcases" : header ? "Watch the film" : "Watch three worlds · 20 sec";
+  return (
+    <button type="button" className={header ? "site-header__film" : undefined} onClick={visitWorlds} aria-label={label}>
+      <span>{label} ↓</span>
+      {header && <span className="site-header__film-compact" aria-hidden="true">{reduced ? "Tours" : "Film"}</span>}
+    </button>
+  );
+}
 
 type ShowcaseItem = {
   id: "art-exhibitions" | "sculpture-3d" | "architecture";
@@ -20,7 +43,7 @@ const SHOWCASES: readonly ShowcaseItem[] = [
     alt: "Obsidian: three connected galleries in walnut, stone and warm light",
     meta: "01 / Art & culture",
     title: "Art exhibitions",
-    description: "Bespoke exhibition worlds shaped around art, story and atmosphere.",
+    description: "Walk through three galleries of walnut, stone and warm light.",
   },
   {
     id: "sculpture-3d",
@@ -29,7 +52,7 @@ const SHOWCASES: readonly ShowcaseItem[] = [
     alt: "Sculpture Pavilion: original sculptural forms beneath an elliptical skylight",
     meta: "02 / Objects & form",
     title: "Sculpture & 3D",
-    description: "Custom digital showrooms for sculpture, objects and three-dimensional work.",
+    description: "See five sculptures from every angle beneath a curved skylight.",
   },
   {
     id: "architecture",
@@ -38,7 +61,7 @@ const SHOWCASES: readonly ShowcaseItem[] = [
     alt: "Forest Fold House: two planted stone wings and one glass bridge above a woodland watercourt",
     meta: "03 / Spaces & living",
     title: "Architecture",
-    description: "Real or imagined rooms, homes and buildings rebuilt as walkable digital experiences.",
+    description: "Cross a glass bridge between two wings of a woodland home.",
   },
 ] as const;
 
@@ -51,7 +74,10 @@ export function ShowcaseCollection() {
           <span>See what’s possible.</span>
           <em>Art. Objects. Architecture.</em>
         </h2>
-        <div className="showcase-collection__invitation"><p>Enter Obsidian, Sculpture Pavilion and Forest Fold House. Discover what individually authored worlds can become.</p><button onClick={()=>{document.getElementById("three-worlds")?.scrollIntoView({behavior:"instant"});document.getElementById("three-worlds")?.querySelector<HTMLButtonElement>("[data-film-play][aria-pressed=false]")?.click();}}>Watch three worlds · 20 sec <span aria-hidden="true">↓</span></button></div>
+        <div className="showcase-collection__invitation">
+          <p>Enter Obsidian, Sculpture Pavilion and Forest Fold House. Each was made to explore at your own pace.</p>
+          <ThreeWorldsButton />
+        </div>
       </header>
 
       <Suspense fallback={null}><ThreeWorldStory /></Suspense>
@@ -60,15 +86,15 @@ export function ShowcaseCollection() {
         {SHOWCASES.map((showcase) => {
           const actionLabel = `Explore ${showcase.sceneName}`;
           return <article className="showcase-card" key={showcase.id}>
-            <a className={`showcase-card__media showcase-card__media--${showcase.id}`} href={showcase.sceneHref}>
-              <img src={showcase.cover} alt={showcase.alt} loading="lazy" style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover" }} />
-              <span className="showcase-card__status">{`Enter ${showcase.sceneName} ↗`}</span>
+            <a className="showcase-card__media" href={showcase.sceneHref} aria-label={`Enter ${showcase.sceneName}`}>
+              <img src={showcase.cover} alt={showcase.alt} loading="lazy" decoding="async" />
+              <span className="showcase-card__status" aria-hidden="true">↗</span>
             </a>
             <p className="showcase-card__meta">{showcase.meta}</p>
             <h3>{showcase.title}</h3>
             <p className="showcase-card__description">{showcase.description}</p>
             <a
-              className="showcase-card__action showcase-card__action--available"
+              className="showcase-card__action"
               href={showcase.sceneHref}
               aria-label={`${actionLabel}: ${showcase.title}`}
             >

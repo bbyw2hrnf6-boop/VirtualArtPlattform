@@ -1,3 +1,10 @@
+import { projectRoomProbe } from "./scene/roomProbe";
+import { createSpotFixtures } from "./scene/spotFixtures";
+import { prepareAreaLighting } from "./scene/areaLighting";
+import {
+  createSurfaceTexture, floorColors, wallColors, prepareRoomMaterial, projectRoomUv, roomFinish,
+  type RoomFinishes, type RoomSurfaceRole,
+} from "./scene/roomFinishes";
 import { createFirstPersonWalk } from './scene/firstPersonWalk';
 import { arrangeZoomLimit, fitArrangeCamera } from "./scene/arrangeCamera";
 import { defaultWalkPace } from "./scene/walkPreferences";
@@ -7,6 +14,7 @@ import { cameraTourTiming, cameraTourFrame, dollyProgress, type TourTiming } fro
 import roomIntroductions from "./scene/roomIntroductions.json";
 import { loadSceneTexture, sceneTextures, waitForSceneTextures } from "./scene/sceneReadiness";
 import { createDesignObject } from "./scene/designObjects";
+import { createMountGeometry } from "./scene/artworkMount";
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { finiteEnvironmentCapture } from "./scene/finiteEnvironment";
@@ -70,8 +78,11 @@ function ensureMeshoptWorkers() {
   return meshoptWorkerCount;
 }
 
-function disposeObjectTree(root: THREE.Object3D) {
+function disposeObjectTree(root: THREE.Object3D, retained = new Set<THREE.Texture>()) {
+  const released = new Set<THREE.Material>();
   root.traverse((object) => {
+    if (object instanceof THREE.InstancedMesh || object instanceof THREE.SpotLight || object instanceof THREE.DirectionalLight)
+      object.dispose();
     const mesh = object as THREE.Mesh;
     mesh.geometry?.dispose();
     const materials = Array.isArray(mesh.material)
@@ -79,8 +90,13 @@ function disposeObjectTree(root: THREE.Object3D) {
       : [mesh.material];
     materials.filter(Boolean).forEach((raw) => {
       const material = raw as THREE.Material;
+      if (released.has(material)) return;
+      released.add(material);
       Object.values(material).forEach((value) => {
-        if (value instanceof THREE.Texture) value.dispose();
+        if (value instanceof THREE.Texture && !retained.has(value)) {
+          retained.add(value);
+          value.dispose();
+        }
       });
       material.dispose();
     });
@@ -155,52 +171,13 @@ function artworkLightPose(
   source.z = THREE.MathUtils.clamp(source.z, -d / 2 + 0.5, d / 2 - 0.5);
   return { source, target };
 }
-const wallProfiles = {
-    chalk: { color: "#ffffff", bump: 0.009, roughness: 0.82, clearcoat: 0.025 },
-    warm: { color: "#ffffff", bump: 0.015, roughness: 0.86, clearcoat: 0.015 },
-    travertine: { color: "#ffffff", bump: 0.02, roughness: 0.7, clearcoat: 0.035 },
-    linen: { color: "#ddd6ca", bump: 0.024, roughness: 0.92, clearcoat: 0 },
-    charcoal: { color: "#ffffff", bump: 0.008, roughness: 0.72, clearcoat: 0.05 },
-    microcement: { color: "#ffffff", bump: 0.012, roughness: 0.76, clearcoat: 0.018 },
-    limestone: { color: "#ffffff", bump: 0.022, roughness: 0.81, clearcoat: 0.008 },
-    "oak-slats": { color: "#ffffff", bump: 0.016, roughness: 0.68, clearcoat: 0.055 },
-    "light-concrete": { color: "#ffffff", bump: 0.01, roughness: 0.8, clearcoat: 0.018 },
-    "black-slats": { color: "#ffffff", bump: 0.016, roughness: 0.7, clearcoat: 0.04 },
-    "marble-wall": { color: "#ffffff", bump: 0.006, roughness: 0.34, clearcoat: 0.26 },
-    "dark-stone": { color: "#ffffff", bump: 0.02, roughness: 0.73, clearcoat: 0.025 },
-    sage: { color: "#ffffff", bump: .012, roughness: .88, clearcoat: .01 },
-    "ink-blue": { color: "#ffffff", bump: .004, roughness: .69, clearcoat: .03 },
-    "dusty-rose": { color: "#ffffff", bump: .015, roughness: .9, clearcoat: .01 },
-    sand: { color: "#ffffff", bump: .012, roughness: .86, clearcoat: .01 },
-};
-
-
-const wallColors = {
-  chalk: "#dfdcd4",
-  warm: "#b86f58",
-  travertine: "#d7cbb6",
-  linen: "#c8c0b3",
-  charcoal: "#292b29",
-  microcement: "#8f8a80",
-  limestone: "#d2a257",
-  "oak-slats": "#b89162",
-  "light-concrete": "#c8c9c7",
-  "black-slats": "#252625",
-  "marble-wall": "#e8e6df",
-  "dark-stone": "#24332d",
-  sage: "#8c9b88",
-  "ink-blue": "#344752",
-  "dusty-rose": "#b98f89",
-  sand: "#c7b697",
-};
-
 function createWoodFrameTexture(dark = false) {
   const surface = document.createElement("canvas");
   surface.width = 192;
   surface.height = 48;
   const context = surface.getContext("2d");
   if (!context) return null;
-  context.fillStyle = dark ? "#33241c" : "#8b6748";
+  context.fillStyle = dark ? "#583c2e" : "#bf9060";
   context.fillRect(0, 0, surface.width, surface.height);
   for (let line = 0; line < 18; line += 1) {
     const y = 2 + line * 2.7;
@@ -220,265 +197,10 @@ function createWoodFrameTexture(dark = false) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3.5, 1);
-  return texture;
-}
-const floorColors = {
-  concrete: "#777672",
-  oak: "#49382b",
-  terrazzo: "#a7a299",
-  marble: "#d8d4cb",
-  "black-marble": "#101111",
-  walnut: "#4b2c1d",
-  "dark-oak": "#26211d",
-  microcement: "#afa18d",
-  slate: "#262927",
-  "dark-concrete": "#444644",
-  "travertine-floor": "#d7c5a8",
-  cork: "#aa8153",
-  terracotta: "#a65f43",
-  "basalt-terrazzo": "#303536",
-  parquet: "#b58b61",
-};
-type SurfaceKind = GalleryDraft["wall"] | GalleryDraft["floor"];
-const surfaceAssets: Partial<Record<SurfaceKind, string>> = {
-  chalk: "./assets/materials/aura-chalk-plaster-v5.webp",
-  warm: "./assets/materials/aura-clay-limewash-v5.webp",
-  charcoal: "./assets/materials/aura-graphite-concrete-v5.webp",
-  marble: "./assets/materials/aura-calacatta-marble-v4.webp",
-  "black-marble": "./assets/materials/aura-nero-marquina-v2.webp",
-  walnut: "./assets/materials/aura-american-walnut-v2.webp",
-  "dark-oak": "./assets/materials/aura-smoked-oak-v2.webp",
-  oak: "./assets/materials/premium-v3/natural-oak.webp",
-  terrazzo: "./assets/materials/aura-light-terrazzo-v3.webp",
-  concrete: "./assets/materials/premium-v3/honed-concrete.webp",
-  travertine: "./assets/materials/aura-roman-travertine-v2.webp",
-  microcement: "./assets/materials/aura-greige-microcement-v5.webp",
-  limestone: "./assets/materials/aura-golden-sandstone-v4.webp",
-  "oak-slats": "./assets/materials/aura-light-oak-slats-v3.webp",
-  slate: "./assets/materials/aura-black-slate-v3.webp",
-  "dark-concrete": "./assets/materials/aura-graphite-concrete-v5.webp",
-  "travertine-floor": "./assets/materials/premium-v3/honed-limestone.webp",
-  "light-concrete": "./assets/materials/aura-light-concrete-v5.webp",
-  "black-slats": "./assets/materials/aura-black-oak-slats-v3.webp",
-  "marble-wall": "./assets/materials/aura-calacatta-marble-v4.webp",
-  "dark-stone": "./assets/materials/aura-green-stone-v4.webp",
-};
-
-const premiumFloorTiles: Partial<Record<SurfaceKind, number>> = {
-  concrete: 3, oak: 2.4, "travertine-floor": 3,
-  microcement: 3, "dark-concrete": 3, slate: 2.4, terrazzo: 2,
-};
-
-function createSurfaceTexture(kind: SurfaceKind, base: string, anisotropy = 8) {
-  const asset = surfaceAssets[kind];
-  if (asset) {
-    const texture = loadSceneTexture(publicAssetUrl(asset));
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = anisotropy;
-    if (kind === "marble" || kind === "black-marble" || kind === "marble-wall")
-      texture.repeat.set(1.45, 1.45);
-    else if (kind === "walnut" || kind === "oak") texture.repeat.set(1.75, 2.4);
-    else if (kind === "oak-slats" || kind === "black-slats")
-      texture.repeat.set(2.2, 1.05);
-    else if (
-      kind === "chalk" ||
-      kind === "warm" ||
-      kind === "charcoal" ||
-      kind === "microcement" ||
-      kind === "limestone" ||
-      kind === "light-concrete" ||
-      kind === "dark-concrete"
-    )
-      texture.repeat.set(1.6, 1.6);
-    else if (kind === "slate" || kind === "dark-stone")
-      texture.repeat.set(2.1, 2.1);
-    else if (kind === "dark-oak") {
-      texture.rotation = Math.PI / 2;
-      texture.center.set(0.5, 0.5);
-      texture.repeat.set(2.2, 1.65);
-    } else texture.repeat.set(2.2, 1.8);
-    return texture;
-  }
-  const size = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Surface texture could not be created.");
-  context.fillStyle = base;
-  context.fillRect(0, 0, size, size);
-  let seed = kind
-    .split("")
-    .reduce((total, letter) => total + letter.charCodeAt(0), 17);
-  const random = () => {
-    seed = (seed * 9301 + 49297) % 233280;
-    return seed / 233280;
-  };
-  if (["cork", "terracotta", "basalt-terrazzo", "parquet"].includes(kind)) {
-    const tile = kind === "terracotta";
-    const parquet = kind === "parquet";
-    if (tile || parquet) {
-      const step = tile ? 128 : 32;
-      context.fillStyle = tile ? "#897c69" : "#59412d";
-      context.fillRect(0, 0, size, size);
-      for (let y = 0; y < size; y += step) {
-        for (let x = 0; x < size; x += step) {
-          const variation = random();
-          context.fillStyle = tile ? `hsl(17 43% ${46 + variation * 4}%)` : `hsl(31 35% ${48 + variation * 5}%)`;
-          const joint = tile ? 1 : .15;
-          context.fillRect(x + joint, y + joint, step - joint * 2, step - joint * 2);
-          if (parquet) {
-            context.strokeStyle = "#42271520";
-            context.lineWidth = .35;
-            for (let line = 3; line < step; line += 4) {
-              context.beginPath();
-              const vertical = (Math.floor(x / step) + Math.floor(y / step)) % 2;
-              context.moveTo(x + (vertical ? line : 0), y + (vertical ? 0 : line));
-              context.lineTo(x + (vertical ? line : step), y + (vertical ? step : line));
-              context.stroke();
-            }
-          }
-        }
-      }
-    }
-    for (let grain = 0; grain < (kind === "cork" ? 11000 : 2400); grain++) {
-      const chip = kind === "basalt-terrazzo";
-      context.fillStyle = chip
-        ? ["#8c8171", "#626c69", "#7c7367", "#1a2425"][Math.floor(random() * 4)]
-        : random() > .5 ? "#ffedd428" : "#37241528";
-      const radius = chip ? 1 + random() * 4 : .5 + random() * 2;
-      const x = random() * size, y = random() * size;
-      context.beginPath();
-      context.moveTo(x - radius, y);
-      context.lineTo(x, y - radius);
-      context.lineTo(x + radius, y + radius * .7);
-      context.closePath();
-      context.fill();
-    }
-  } else if (kind === "linen") {
-    for (let x = 0; x < size; x += 4) {
-      context.fillStyle = x % 8 ? "#ffffff12" : "#332d2515";
-      context.fillRect(x, 0, 1, size);
-    }
-    for (let y = 0; y < size; y += 4) {
-      context.fillStyle = y % 8 ? "#ffffff0e" : "#332d2512";
-      context.fillRect(0, y, size, 1);
-    }
-    for (let fibre = 0; fibre < 1800; fibre++) {
-      context.fillStyle = random() > 0.5 ? "#fffdf50d" : "#312c2610";
-      context.fillRect(
-        random() * size,
-        random() * size,
-        0.4 + random() * 1.2,
-        0.4 + random() * 2,
-      );
-    }
-  } else {
-    for (let patch = 0; patch < 70; patch++) {
-      const x = random() * size;
-      const y = random() * size;
-      const radius = 8 + random() * 40;
-      const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-      gradient.addColorStop(0, random() > 0.5 ? "#ffffff0a" : "#1515130b");
-      gradient.addColorStop(1, "#00000000");
-      context.fillStyle = gradient;
-      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-    }
-    for (let grain = 0; grain < 1350; grain++) {
-      const light = random() > 0.5;
-      context.fillStyle = light
-        ? `rgba(255,252,242,${0.012 + random() * 0.025})`
-        : `rgba(20,20,18,${0.012 + random() * 0.028})`;
-      const grainSize = 0.35 + random();
-      context.fillRect(random() * size, random() * size, grainSize, grainSize);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 1);
   texture.anisotropy = 4;
-  texture.repeat.set(4, 3);
   return texture;
 }
-
-function createSurfaceDetailMaps(kind: SurfaceKind) {
-  const size = 256;
-  const heightCanvas = document.createElement("canvas");
-  const roughnessCanvas = document.createElement("canvas");
-  heightCanvas.width = heightCanvas.height = size;
-  roughnessCanvas.width = roughnessCanvas.height = size;
-  const height = heightCanvas.getContext("2d");
-  const roughness = roughnessCanvas.getContext("2d");
-  if (!height || !roughness)
-    throw new Error("Surface detail maps could not be created.");
-  const wood = ["oak", "walnut", "dark-oak", "parquet", "oak-slats", "black-slats"].includes(kind);
-  const stone = ["travertine", "limestone", "slate", "dark-stone", "travertine-floor"].includes(kind);
-  const marble = ["marble", "black-marble", "marble-wall"].includes(kind);
-  const textile = kind === "linen";
-  let seed = kind.split("").reduce((total, letter) => total * 31 + letter.charCodeAt(0), 97) >>> 0;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const image = height.createImageData(size, size);
-  const roughnessImage = roughness.createImageData(size, size);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const index = (y * size + x) * 4;
-      const wave = kind === "terracotta" && (x % 64 < 1 || y % 64 < 1) ? -65 : wood
-        ? (kind === "oak" ? Math.sin(x * .59 + Math.sin(y * Math.PI / 128) * 2.4) * 12 : Math.sin(y * .19 + Math.sin(x * .035) * 2.4) * 18)
-        : textile
-          ? ((x % 5 === 0 ? 11 : 0) + (y % 5 === 0 ? 11 : 0))
-          : stone
-            ? Math.sin(x * .07) * 5 + Math.cos(y * .09) * 5
-            : marble
-              ? Math.sin((x + y * .42) * .055) * 8
-              : Math.sin(x * .032) * 3 + Math.cos(y * .041) * 3;
-      const grain = (random() - .5) * (kind === "cork" ? 48 : stone ? 28 : wood ? 18 : 14);
-      const heightValue = Math.max(0, Math.min(255, 128 + wave + grain));
-      const roughBase = marble ? 205 : wood ? 218 : stone ? 234 : textile ? 242 : 228;
-      const roughValue = Math.max(24, Math.min(245, roughBase + grain * .7 - wave * .25));
-      image.data.set([heightValue, heightValue, heightValue, 255], index);
-      roughnessImage.data.set([roughValue, roughValue, roughValue, 255], index);
-    }
-  }
-  height.putImageData(image, 0, 0);
-  roughness.putImageData(roughnessImage, 0, 0);
-  const bumpMap = new THREE.CanvasTexture(heightCanvas);
-  const roughnessMap = new THREE.CanvasTexture(roughnessCanvas);
-  [bumpMap, roughnessMap].forEach((texture) => {
-    texture.colorSpace = THREE.NoColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 2;
-  });
-  return { bumpMap, roughnessMap };
-}
-
-function preparePremiumRoomMaterial(material: THREE.MeshPhysicalMaterial, draft: GalleryDraft) {
-  if (material.name.includes("Rooflight diffuse sky")) {
-    material.color.set("#000000");
-    material.emissive.set("#b7d3ed");
-    material.emissiveIntensity = 0.9;
-    return;
-  }
-  if (material.bumpMap || material.metalness > 0.5 || material.emissiveIntensity > 1) return;
-  const role = material.userData.surfaceRole;
-  const wood = /oak|walnut/i.test(material.name);
-  const kind: SurfaceKind = role === "floor" ? draft.floor : role === "wall" ? draft.wall : wood ? "dark-oak" : "limestone";
-  const details = createSurfaceDetailMaps(kind);
-  material.bumpMap = details.bumpMap;
-  material.roughnessMap = details.roughnessMap;
-  material.bumpScale = wood ? 0.018 : role === "floor" ? 0.009 : 0.012;
-  material.envMapIntensity = role === "floor" ? 0.75 : wood ? 0.45 : 0.25;
-  if (role === "floor") {
-    material.clearcoat = draft.floor === "marble" ? 0.24 : 0.06;
-    material.clearcoatRoughness = 0.35;
-  }
-  if (material.map) material.map.anisotropy = premiumQualityForTier(getRenderQuality().tier).surfaceAnisotropy;
-}
-
 function showSceneError(
   element: HTMLElement,
   message = "This Space needs WebGL. Please enable hardware acceleration or open it in a current browser.",
@@ -492,64 +214,6 @@ function showSceneError(
   notice.append(label, detail);
   element.appendChild(notice);
   return () => notice.remove();
-}
-
-function createLeafGeometry(broad: boolean) {
-  const shape = new THREE.Shape();
-  if (broad) {
-    const points: Array<[number, number]> = [
-      [0, -0.43],
-      [-0.13, -0.3],
-      [-0.31, -0.25],
-      [-0.21, -0.11],
-      [-0.4, -0.02],
-      [-0.23, 0.09],
-      [-0.42, 0.2],
-      [-0.2, 0.27],
-      [-0.29, 0.41],
-      [-0.1, 0.39],
-      [0, 0.55],
-      [0.1, 0.39],
-      [0.29, 0.41],
-      [0.2, 0.27],
-      [0.42, 0.2],
-      [0.23, 0.09],
-      [0.4, -0.02],
-      [0.21, -0.11],
-      [0.31, -0.25],
-      [0.13, -0.3],
-    ];
-    shape.moveTo(...points[0]);
-    shape.splineThru(points.slice(1).map(([x, y]) => new THREE.Vector2(x, y)));
-    shape.lineTo(...points[0]);
-    shape.closePath();
-    [
-      [-0.11, 0.12],
-      [0.12, 0.2],
-      [-0.08, 0.31],
-    ].forEach(([x, y], index) => {
-      const hole = new THREE.Path();
-      hole.absellipse(
-        x,
-        y,
-        0.026 + index * 0.004,
-        0.062,
-        0,
-        Math.PI * 2,
-        false,
-        index * 0.15,
-      );
-      shape.holes.push(hole);
-    });
-  } else {
-    shape.moveTo(0, -0.32);
-    shape.bezierCurveTo(-0.14, -0.2, -0.14, 0.18, 0, 0.34);
-    shape.bezierCurveTo(0.14, 0.18, 0.14, -0.2, 0, -0.32);
-    shape.closePath();
-  }
-  const geometry = new THREE.ShapeGeometry(shape, 3);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 function createPotTexture(light: boolean) {
@@ -583,584 +247,15 @@ function createPotTexture(light: boolean) {
   return texture;
 }
 
-function createPlant(broad = false, potColor: DecorPlacement["potColor"] = "light") {
-  const group = new THREE.Group();
-  const darkPot = potColor === "black";
-  const potTexture = darkPot ? null : createPotTexture(true);
-  const ceramic = new THREE.MeshPhysicalMaterial({
-    color: darkPot ? "#171817" : "#ffffff",
-    map: potTexture,
-    roughness: darkPot ? 0.52 : 0.36,
-    metalness: 0.03,
-    clearcoat: darkPot ? 0.07 : 0.18,
-    clearcoatRoughness: 0.45,
-  });
-  ceramic.name = "plant-pot";
-  const pot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.37, 0.26, 0.61, 48, 4),
-    ceramic,
-  );
-  pot.position.y = 0.32;
-  const rim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.35, 0.047, 12, 48),
-    ceramic,
-  );
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.61;
-  const foot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.27, 0.28, 0.055, 40),
-    ceramic,
-  );
-  foot.position.y = 0.028;
-  const soil = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.3, 0.04, 36),
-    new THREE.MeshStandardMaterial({ color: "#17120e", roughness: 1 }),
-  );
-  soil.position.y = 0.607;
-  const saucer = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.31, 0.33, 0.035, 44),
-    ceramic,
-  );
-  saucer.position.y = 0.012;
-  group.add(pot, rim, foot, soil, saucer);
-  const stemMaterial = new THREE.MeshStandardMaterial({
-    color: broad ? "#315035" : "#534a31",
-    roughness: 0.88,
-  });
-  if (!broad) {
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.066, 1.3, 14, 5),
-      stemMaterial,
-    );
-    trunk.position.y = 1.18;
-    trunk.rotation.z = -0.045;
-    group.add(trunk);
-  }
-  const leafMaterials = ["#315e3c", "#3f7048", "#284d32"].map(
-    (color) =>
-      new THREE.MeshPhysicalMaterial({
-        color,
-        roughness: 0.62,
-        clearcoat: 0.08,
-        clearcoatRoughness: 0.68,
-        sheen: 0.28,
-        sheenColor: new THREE.Color("#b8d5a5"),
-        side: THREE.DoubleSide,
-      }),
-  );
-  const veinMaterial = new THREE.LineBasicMaterial({
-    color: broad ? "#84a77a" : "#a9b176",
-    transparent: true,
-    opacity: 0.52,
-  });
-  const leafGeometry = createLeafGeometry(broad);
-  const count = broad ? 10 : 24;
-  for (let index = 0; index < count; index++) {
-    const angle = index * (broad ? 2.19 : 2.41) + 0.28;
-    const ring = broad ? index % 5 : index % 8;
-    const reach = broad ? 0.37 + ring * 0.055 : 0.24 + ring * 0.027;
-    const height = broad
-      ? 0.92 + (index % 6) * 0.18
-      : 0.82 + (index % 9) * 0.145;
-    const end = new THREE.Vector3(
-      Math.sin(angle) * reach,
-      height,
-      Math.cos(angle) * reach,
-    );
-    const stemCurve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(0, 0.6, 0),
-      new THREE.Vector3(
-        end.x * 0.48,
-        0.66 + (height - 0.6) * 0.58,
-        end.z * 0.48,
-      ),
-      end,
-    );
-    const stem = new THREE.Mesh(
-      new THREE.TubeGeometry(stemCurve, 12, broad ? 0.014 : 0.008, 7, false),
-      stemMaterial,
-    );
-    group.add(stem);
-    const leafGroup = new THREE.Group();
-    const leaf = new THREE.Mesh(
-      leafGeometry,
-      leafMaterials[index % leafMaterials.length],
-    );
-    leafGroup.add(leaf);
-    const veinLength = broad ? 0.77 : 0.52;
-    const vein = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, broad ? -0.34 : -0.25, 0.006),
-        new THREE.Vector3(0, broad ? 0.43 : 0.27, 0.006),
-      ]),
-      veinMaterial,
-    );
-    vein.scale.y = veinLength / (broad ? 0.77 : 0.52);
-    leafGroup.add(vein);
-    leafGroup.position.copy(end);
-    leafGroup.rotation.set(
-      -0.18 + (index % 3) * 0.12,
-      -angle + Math.PI,
-      (index % 2 ? 1 : -1) * (broad ? 0.62 : 0.44),
-    );
-    leafGroup.scale.setScalar(
-      broad ? 0.72 + (index % 3) * 0.045 : 0.62 + (index % 4) * 0.035,
-    );
-    group.add(leafGroup);
-  }
-  group.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (mesh.isMesh) {
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    }
-  });
-  return group;
-}
-
-function createSnakePlant(potColor: DecorPlacement["potColor"] = "light") {
-  const group = new THREE.Group();
-  const darkPot = potColor === "black";
-  const potTexture = darkPot ? null : createPotTexture(true);
-  const potMaterial = new THREE.MeshPhysicalMaterial({
-    color: darkPot ? "#171817" : "#ffffff",
-    map: potTexture,
-    roughness: darkPot ? 0.52 : 0.36,
-    clearcoat: darkPot ? 0.07 : 0.18,
-    clearcoatRoughness: 0.45,
-  });
-  potMaterial.name = "plant-pot";
-  const pot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.2, 0.42, 40),
-    potMaterial,
-  );
-  pot.position.y = 0.21;
-  group.add(pot);
-  const leafMaterial = new THREE.MeshPhysicalMaterial({
-    color: "#426244",
-    roughness: 0.62,
-    sheen: 0.2,
-    sheenColor: new THREE.Color("#a8bc80"),
-    side: THREE.DoubleSide,
-  });
-  for (let index = 0; index < 13; index++) {
-    const height = 0.56 + (index % 5) * 0.1;
-    const leaf = new THREE.Mesh(
-      new RoundedBoxGeometry(0.07, height, 0.018, 5, 0.018),
-      leafMaterial,
-    );
-    const angle = (index / 13) * Math.PI * 2;
-    leaf.position.set(
-      Math.cos(angle) * (0.05 + (index % 3) * 0.035),
-      0.4 + height / 2,
-      Math.sin(angle) * (0.05 + (index % 3) * 0.035),
-    );
-    leaf.rotation.set(Math.sin(angle) * 0.13, -angle, Math.cos(angle) * 0.13);
-    group.add(leaf);
-  }
-  return group;
-}
-
-function createLeatherBench() {
-  const group = new THREE.Group();
-  const leather = new THREE.MeshPhysicalMaterial({
-    color: "#72513c",
-    roughness: 0.36,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.5,
-    sheen: 0.35,
-    sheenColor: new THREE.Color("#bd8a64"),
-  });
-  const steel = new THREE.MeshPhysicalMaterial({
-    color: "#242422",
-    metalness: 0.78,
-    roughness: 0.26,
-    clearcoat: 0.22,
-  });
-  const seat = new THREE.Mesh(
-    new RoundedBoxGeometry(2.25, 0.26, 0.78, 8, 0.075),
-    leather,
-  );
-  seat.position.y = 0.58;
-  group.add(seat);
-  [-0.86, 0.86].forEach((x) => {
-    [-0.26, 0.26].forEach((z) => {
-      const leg = new THREE.Mesh(
-        new RoundedBoxGeometry(0.07, 0.5, 0.07, 4, 0.018),
-        steel,
-      );
-      leg.position.set(x, 0.27, z);
-      group.add(leg);
-    });
-  });
-  return group;
-}
-
-function createWoodStool() {
-  const group = new THREE.Group();
-  const woodTexture = createSurfaceTexture("walnut", floorColors.walnut);
-  const wood = new THREE.MeshPhysicalMaterial({
-    color: "#8a5b35",
-    map: woodTexture,
-    roughness: 0.48,
-    clearcoat: 0.15,
-  });
-  const seat = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.36, 0.1, 48),
-    wood,
-  );
-  seat.position.y = 0.58;
-  group.add(seat);
-  [0, 1, 2].forEach((index) => {
-    const angle = (index / 3) * Math.PI * 2;
-    const leg = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.055, 0.54, 16),
-      wood,
-    );
-    leg.position.set(Math.cos(angle) * 0.21, 0.29, Math.sin(angle) * 0.21);
-    leg.rotation.z = Math.cos(angle) * 0.12;
-    leg.rotation.x = Math.sin(angle) * 0.12;
-    group.add(leg);
-  });
-  return group;
-}
-
-function createRopeBarrier() {
-  const group = new THREE.Group();
-  const brass = new THREE.MeshPhysicalMaterial({
-    color: "#a7834f",
-    metalness: 0.84,
-    roughness: 0.24,
-    clearcoat: 0.3,
-  });
-  [-0.92, 0.92].forEach((x) => {
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.26, 0.07, 40),
-      brass,
-    );
-    base.position.set(x, 0.035, 0);
-    const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.045, 0.92, 24),
-      brass,
-    );
-    post.position.set(x, 0.5, 0);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 24, 16), brass);
-    cap.position.set(x, 0.98, 0);
-    group.add(base, post, cap);
-  });
-  const ropeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.92, 0.94, 0),
-    new THREE.Vector3(0, 0.69, 0),
-    new THREE.Vector3(0.92, 0.94, 0),
-  ]);
-  group.add(
-    new THREE.Mesh(
-      new THREE.TubeGeometry(ropeCurve, 36, 0.045, 12, false),
-      new THREE.MeshPhysicalMaterial({
-        color: "#6c2825",
-        roughness: 0.72,
-        sheen: 0.25,
-        sheenColor: new THREE.Color("#bd6d5b"),
-      }),
-    ),
-  );
-  return group;
-}
-
 function createDecor(item: DecorPlacement, selected: boolean) {
   const group = new THREE.Group();
-  group.userData.decorId = item.id;
-  if (item.type === "olive" || item.type === "monstera")
-    group.add(createPlant(item.type === "monstera", item.potColor));
-  if (item.type === "ficus") {
-    const ficus = createPlant(true, item.potColor);
-    ficus.scale.set(1.08, 1.18, 1.08);
-    group.add(ficus);
-  }
-  const designObject = createDesignObject(item.type);
-  if (designObject) {
-    if (item.type === "stone-table") {
-      const texture = createSurfaceTexture("travertine-floor", "#c7bcaa");
-      texture.repeat.setScalar(.45);
-      designObject.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          const material = object.material as THREE.MeshStandardMaterial;
-          material.map = texture; material.color.set("#ebe5da"); material.roughness = .56;
-        }
-      });
-    }
-    group.add(designObject);
-  }
-  if (item.type === "snake-plant") group.add(createSnakePlant(item.potColor));
-  if (item.type === "leather-bench") group.add(createLeatherBench());
-  if (item.type === "wood-stool") group.add(createWoodStool());
-  if (item.type === "rope-barrier") group.add(createRopeBarrier());
-  if (item.type === "pedestal") {
-    const marbleTexture = createSurfaceTexture("marble", floorColors.marble);
-    const marble = new THREE.MeshPhysicalMaterial({
-      color: "#f5f2ea",
-      map: marbleTexture,
-      roughness: 0.3,
-      clearcoat: 0.34,
-      clearcoatRoughness: 0.32,
-      envMapIntensity: 0.72,
-    });
-    const shadow = new THREE.Mesh(
-      new RoundedBoxGeometry(0.75, 0.055, 0.75, 4, 0.018),
-      new THREE.MeshStandardMaterial({ color: "#151513", roughness: 0.54 }),
-    );
-    shadow.position.y = 0.028;
-    const pedestal = new THREE.Mesh(
-      new RoundedBoxGeometry(0.84, 1.16, 0.84, 7, 0.045),
-      marble,
-    );
-    pedestal.position.y = 0.625;
-    const top = new THREE.Mesh(
-      new RoundedBoxGeometry(0.94, 0.075, 0.94, 6, 0.025),
-      marble,
-    );
-    top.position.y = 1.235;
-    const plaque = new THREE.Mesh(
-      new RoundedBoxGeometry(0.28, 0.12, 0.018, 3, 0.008),
-      new THREE.MeshPhysicalMaterial({
-        color: "#9b8059",
-        roughness: 0.28,
-        metalness: 0.72,
-        clearcoat: 0.26,
-      }),
-    );
-    plaque.position.set(0, 0.72, 0.432);
-    group.add(shadow, pedestal, top, plaque);
-  }
-  if (item.type === "arc-lamp") {
-    const metal = new THREE.MeshPhysicalMaterial({
-      color: "#141512",
-      metalness: 0.9,
-      roughness: 0.19,
-      clearcoat: 0.34,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 1.1,
-    });
-    const brass = new THREE.MeshPhysicalMaterial({
-      color: "#b08a53",
-      metalness: 0.82,
-      roughness: 0.24,
-      clearcoat: 0.3,
-    });
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.37, 0.43, 0.085, 48),
-      metal,
-    );
-    base.position.y = 0.045;
-    const baseRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.35, 0.018, 8, 48),
-      brass,
-    );
-    baseRing.rotation.x = Math.PI / 2;
-    baseRing.position.y = 0.09;
-    group.add(base, baseRing);
-    const arc = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.08, 0),
-      new THREE.Vector3(0, 1.65, 0),
-      new THREE.Vector3(0.32, 2.55, 0),
-      new THREE.Vector3(1.05, 2.75, 0),
-    ]);
-    const stem = new THREE.Mesh(
-      new THREE.TubeGeometry(arc, 52, 0.027, 12, false),
-      metal,
-    );
-    group.add(stem);
-    const shade = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.39, 0.4, 48, 1, true),
-      metal,
-    );
-    shade.position.set(1.05, 2.56, 0);
-    const shadeInner = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.175, 0.375, 0.39, 48, 1, true),
-      new THREE.MeshPhysicalMaterial({
-        color: "#d3ad70",
-        metalness: 0.65,
-        roughness: 0.3,
-        side: THREE.BackSide,
-      }),
-    );
-    shadeInner.position.copy(shade.position);
-    const shadeRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.385, 0.018, 8, 48),
-      brass,
-    );
-    shadeRim.rotation.x = Math.PI / 2;
-    shadeRim.position.set(1.05, 2.36, 0);
-    group.add(shade, shadeInner, shadeRim);
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 18, 12),
-      new THREE.MeshStandardMaterial({
-        color: "#fff2d3",
-        emissive: "#ffbf72",
-        emissiveIntensity: 2.4,
-        roughness: 0.25,
-      }),
-    );
-    bulb.position.set(1.05, 2.39, 0);
-    group.add(bulb);
-    const cordCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(1.05, 2.47, 0),
-      new THREE.Vector3(1.07, 2.28, 0.008),
-      new THREE.Vector3(1.06, 2.12, 0.012),
-    ]);
-    const cordMaterial = new THREE.MeshStandardMaterial({
-      color: "#26241f",
-      roughness: 0.8,
-    });
-    group.add(
-      new THREE.Mesh(
-        new THREE.TubeGeometry(cordCurve, 14, 0.007, 6, false),
-        cordMaterial,
-      ),
-    );
-    const pull = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), brass);
-    pull.position.set(1.06, 2.1, 0.012);
-    group.add(pull);
-    const glow = new THREE.PointLight("#ffd39a", 4.6, 5.2, 1.8);
-    glow.position.copy(bulb.position);
-    group.add(glow);
-  }
-  if (item.type === "gallery-bench") {
-    const frameMaterial = new THREE.MeshPhysicalMaterial({
-      color: "#171816",
-      metalness: 0.76,
-      roughness: 0.24,
-      clearcoat: 0.24,
-    });
-    const leather = new THREE.MeshPhysicalMaterial({
-      color: "#776a5b",
-      roughness: 0.46,
-      clearcoat: 0.12,
-      clearcoatRoughness: 0.58,
-      sheen: 0.25,
-      sheenColor: new THREE.Color("#b5a48d"),
-    });
-    const rail = new THREE.Mesh(
-      new RoundedBoxGeometry(2.45, 0.1, 0.62, 4, 0.025),
-      frameMaterial,
-    );
-    rail.position.y = 0.42;
-    group.add(rail);
-    [-0.92, 0.92].forEach((x) => {
-      const leg = new THREE.Mesh(
-        new RoundedBoxGeometry(0.12, 0.46, 0.52, 4, 0.025),
-        frameMaterial,
-      );
-      leg.position.set(x, 0.23, 0);
-      group.add(leg);
-    });
-    [-0.79, 0, 0.79].forEach((x) => {
-      const cushion = new THREE.Mesh(
-        new RoundedBoxGeometry(0.75, 0.22, 0.72, 7, 0.065),
-        leather,
-      );
-      cushion.position.set(x, 0.57, 0);
-      group.add(cushion);
-    });
-  }
-  if (item.type === "stone-sculpture") {
-    const stoneTexture = createSurfaceTexture(
-      "travertine",
-      wallColors.travertine,
-    );
-    const stone = new THREE.MeshPhysicalMaterial({
-      color: "#f2eadb",
-      map: stoneTexture,
-      roughness: 0.5,
-      clearcoat: 0.08,
-      envMapIntensity: 0.5,
-    });
-    const bronze = new THREE.MeshPhysicalMaterial({
-      color: "#735c3e",
-      metalness: 0.82,
-      roughness: 0.27,
-      clearcoat: 0.3,
-    });
-    const shadow = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.48, 0.54, 0.075, 56),
-      bronze,
-    );
-    shadow.position.y = 0.04;
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.43, 0.58, 56),
-      stone,
-    );
-    plinth.position.y = 0.36;
-    const sculpture = new THREE.Mesh(
-      new THREE.TorusKnotGeometry(0.38, 0.095, 128, 22, 2, 3),
-      stone,
-    );
-    sculpture.position.y = 1.15;
-    sculpture.rotation.set(0.42, 0.25, -0.18);
-    group.add(shadow, plinth, sculpture);
-  }
-  if (item.type === "floor-vase") {
-    const ceramicTexture = createPotTexture(true);
-    const ceramic = new THREE.MeshPhysicalMaterial({
-      color: "#d8c9ad",
-      map: ceramicTexture,
-      roughness: 0.36,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.46,
-    });
-    const profile = [
-      new THREE.Vector2(0.03, 0),
-      new THREE.Vector2(0.3, 0.03),
-      new THREE.Vector2(0.38, 0.18),
-      new THREE.Vector2(0.34, 0.58),
-      new THREE.Vector2(0.22, 0.9),
-      new THREE.Vector2(0.13, 1.12),
-      new THREE.Vector2(0.14, 1.2),
-    ];
-    const vase = new THREE.Mesh(new THREE.LatheGeometry(profile, 64), ceramic);
-    group.add(vase);
-    const branchMaterial = new THREE.MeshStandardMaterial({
-      color: "#5b4432",
-      roughness: 0.9,
-    });
-    const driedLeafMaterial = new THREE.MeshPhysicalMaterial({
-      color: "#a78b62",
-      roughness: 0.72,
-      side: THREE.DoubleSide,
-      sheen: 0.16,
-      sheenColor: new THREE.Color("#d4bd91"),
-    });
-    const driedLeaf = createLeafGeometry(false);
-    [-0.23, 0, 0.21].forEach((lean, index) => {
-      const top = new THREE.Vector3(
-        lean,
-        2.15 + index * 0.18,
-        (index - 1) * 0.16,
-      );
-      const curve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(0, 1.13, 0),
-        new THREE.Vector3(lean * 0.3, 1.65, top.z * 0.45),
-        top,
-      );
-      group.add(
-        new THREE.Mesh(
-          new THREE.TubeGeometry(curve, 14, 0.009, 6, false),
-          branchMaterial,
-        ),
-      );
-      for (let leafIndex = 0; leafIndex < 3; leafIndex++) {
-        const leaf = new THREE.Mesh(driedLeaf, driedLeafMaterial);
-        leaf.scale.setScalar(0.42 - leafIndex * 0.04);
-        leaf.position.copy(curve.getPoint(0.45 + leafIndex * 0.2));
-        leaf.rotation.set(
-          0.15,
-          index * 1.7 + leafIndex,
-          (leafIndex % 2 ? 1 : -1) * 0.82,
-        );
-        group.add(leaf);
-      }
-    });
-  }
+  const body = createDesignObject(item.type, item.potColor, kind => {
+    if (kind === "ceramic") return createPotTexture(item.type === "floor-vase" || item.potColor !== "black");
+    const texture = createSurfaceTexture(kind, kind === "travertine" ? wallColors[kind] : floorColors[kind]);
+    texture.repeat.setScalar(kind === "walnut" ? .38 : .55);
+    return texture;
+  });
+  group.add(body);
   const markerRadius =
     item.type === "gallery-bench" || item.type === "leather-bench"
       ? 1.25
@@ -1180,17 +275,13 @@ function createDecor(item: DecorPlacement, selected: boolean) {
   marker.position.y = 0.015;
   marker.visible = selected;
   marker.userData.noWalkCollision = true;
+  marker.raycast = () => {};
   group.add(marker);
   group.position.set(item.x, 0, item.z);
   group.rotation.y = item.rotation;
   group.scale.setScalar(item.scale);
   group.traverse((child) => {
     child.userData.decorId = item.id;
-    const mesh = child as THREE.Mesh;
-    if (mesh.isMesh) {
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    }
   });
   return group;
 }
@@ -1208,7 +299,9 @@ function rebuildCeilingDetails(
     disposeObjectTree(child);
   });
   group.name = `room-ceiling-${finish}`;
-  if (templateId === "pavilion") return;
+  // The Forum has its own vaulted daylight spine in the default GLB
+  // and a second rooflight in the fallback. Other presets need their trim.
+  if (templateId === "pavilion" && finish === "skylight") return;
   const trimMaterial = new THREE.MeshPhysicalMaterial({
     color: finish === "warm" ? "#8d7452" : "#252824",
     metalness: finish === "warm" ? 0.45 : 0.72,
@@ -1251,7 +344,8 @@ function rebuildCeilingDetails(
       emissiveIntensity: 5.2,
       roughness: 0.2,
     });
-    [-w * 0.24, 0, w * 0.24].forEach((x) => {
+    const inset = w * (templateId === "pavilion" ? .34 : .24);
+    [-inset, 0, inset].forEach((x) => {
       const strip = new THREE.Mesh(
         new RoundedBoxGeometry(0.045, 0.035, d * 0.72, 3, 0.01),
         ledMaterial,
@@ -1266,14 +360,13 @@ function rebuildCeilingDetails(
   if (finish === "skylight") {
     const glass = new THREE.Mesh(
       new RoundedBoxGeometry(w * 0.58, 0.045, d * 0.46, 5, 0.02),
-      new THREE.MeshPhysicalMaterial({
-        color: "#e7f3f6",
+      // This is a backlit diffuser against a solid slab. Transmission
+      // would render the full scene twice without revealing anything.
+      new THREE.MeshStandardMaterial({
+        color: "#c5d5df",
         emissive: "#d8edff",
         emissiveIntensity: 1.35,
-        roughness: 0.12,
-        transmission: 0.3,
-        transparent: true,
-        opacity: 0.92,
+        roughness: 0.48,
       }),
     );
     glass.position.set(0, h - 0.065, 0);
@@ -1285,6 +378,8 @@ function rebuildCeilingDetails(
       [0, frameDepth / 2, frameWidth + 0.18, 0.08],
       [-frameWidth / 2, 0, 0.08, frameDepth],
       [frameWidth / 2, 0, 0.08, frameDepth],
+      [-frameWidth / 6, 0, 0.035, frameDepth],
+      [frameWidth / 6, 0, 0.035, frameDepth],
     ].forEach(([x, z, width, depth]) => {
       const frame = new THREE.Mesh(
         new RoundedBoxGeometry(width, 0.09, depth, 3, 0.015),
@@ -1315,7 +410,7 @@ function rebuildCeilingDetails(
         const x = (xRatio - 0.5) * width;
         const y = springY + Math.sin(xRatio * Math.PI) * rise;
         positions.push(x, y, (zRatio - 0.5) * depth);
-        uvs.push(xRatio * 3, zRatio * 3);
+        uvs.push(xRatio * width / 4, zRatio * depth / 4);
       }
     }
     for (let zIndex = 0; zIndex < zSegments; zIndex++) {
@@ -1332,8 +427,8 @@ function rebuildCeilingDetails(
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    const vaultTexture = createSurfaceTexture("limestone", wallColors.limestone);
-    vaultTexture.repeat.set(2.6, 2.2);
+    const vaultTexture = createSurfaceTexture("travertine", wallColors.travertine);
+    vaultTexture.repeat.setScalar(1);
     const vault = new THREE.Mesh(
       geometry,
       new THREE.MeshPhysicalMaterial({
@@ -1437,157 +532,16 @@ function buildRoom(
   const cutaway = dollhouse || editorCutaway;
   const premiumQuality = premiumQualityForTier(qualityTier);
   const ceilingFinish = draft.ceiling ?? "gallery";
-  const ceilingProfiles = {
-    gallery: {
-      surface: "chalk" as const,
-      color: "#ece9e1",
-      roughness: 0.82,
-      bump: 0.005,
-      emissive: "#fffdf8",
-      glow: 0.16,
-    },
-    warm: {
-      surface: "warm" as const,
-      color: "#c7b292",
-      roughness: 0.78,
-      bump: 0.01,
-      emissive: "#e3c79e",
-      glow: 0.13,
-    },
-    dark: {
-      surface: "charcoal" as const,
-      color: "#20231f",
-      roughness: 0.7,
-      bump: 0.007,
-      emissive: "#363a34",
-      glow: 0.09,
-    },
-    skylight: {
-      surface: "chalk" as const,
-      color: "#e7ecea",
-      roughness: 0.76,
-      bump: 0.004,
-      emissive: "#dceeff",
-      glow: 0.18,
-    },
-    vaulted: {
-      surface: "limestone" as const,
-      color: "#ded3c1",
-      roughness: 0.83,
-      bump: 0.018,
-      emissive: "#ede6d9",
-      glow: 0.04,
-    },
-  }[ceilingFinish];
-  const wallTexture = createSurfaceTexture(
-    draft.wall,
-    wallColors[draft.wall],
-    premiumQuality.surfaceAnisotropy,
-  );
-  const floorTexture = createSurfaceTexture(
-    draft.floor,
-    floorColors[draft.floor],
-    premiumQuality.surfaceAnisotropy,
-  );
-  const ceilingTexture = createSurfaceTexture(
-    ceilingProfiles.surface,
-    ceilingProfiles.color,
-    premiumQuality.surfaceAnisotropy,
-  );
-  const roomTextureScale = Math.max(1, Math.max(w, d) / 18);
-  floorTexture.repeat.multiplyScalar(roomTextureScale);
-  wallTexture.repeat.multiplyScalar(Math.max(1, w / 25));
-  ceilingTexture.repeat.multiplyScalar(Math.max(1, Math.max(w, d) / 24));
-  const wallDetails = createSurfaceDetailMaps(draft.wall);
-  const floorDetails = createSurfaceDetailMaps(draft.floor);
-  const ceilingDetailsMaps = createSurfaceDetailMaps(ceilingProfiles.surface);
-  [wallDetails.bumpMap, wallDetails.roughnessMap].forEach((texture) =>
-    texture.repeat.copy(wallTexture.repeat),
-  );
-  [floorDetails.bumpMap, floorDetails.roughnessMap].forEach((texture) =>
-    texture.repeat.copy(floorTexture.repeat),
-  );
-  [ceilingDetailsMaps.bumpMap, ceilingDetailsMaps.roughnessMap].forEach((texture) =>
-    texture.repeat.copy(ceilingTexture.repeat),
-  );
-  const wallProfile = wallProfiles[draft.wall];
-  const wall = new THREE.MeshPhysicalMaterial({
-    color: wallProfile.color,
-    map: wallTexture,
-    bumpMap: wallDetails.bumpMap,
-    bumpScale: wallProfile.bump,
-    roughnessMap: wallDetails.roughnessMap,
-    roughness: wallProfile.roughness,
-    clearcoat: wallProfile.clearcoat,
-    clearcoatRoughness: 0.76,
-    envMapIntensity: 0.2,
-  });
-  wall.userData.surfaceRole = "wall";
-  const ceiling = new THREE.MeshPhysicalMaterial({
-    color: ceilingProfiles.color,
-    map: ceilingTexture,
-    bumpMap: ceilingDetailsMaps.bumpMap,
-    bumpScale: ceilingProfiles.bump,
-    roughnessMap: ceilingDetailsMaps.roughnessMap,
-    roughness: ceilingProfiles.roughness,
-    envMapIntensity: 0.18,
-    emissive: ceilingProfiles.emissive,
-    emissiveIntensity: ceilingProfiles.glow * 0.3,
-    side: THREE.FrontSide,
-  });
-  ceiling.userData.surfaceRole = "ceiling";
-  const isMarble = draft.floor === "marble" || draft.floor === "black-marble";
-  const isWood =
-    draft.floor === "oak" ||
-    draft.floor === "walnut" ||
-    draft.floor === "dark-oak" || draft.floor === "parquet";
-  const isSlate = draft.floor === "slate";
-  const isPolishedConcrete = draft.floor === "dark-concrete";
-  const floor = new THREE.MeshPhysicalMaterial({
-    color: draft.templateId === "pavilion" ? "#d0cbc1" : "#f2efe7",
-    map: floorTexture,
-    bumpMap: floorDetails.bumpMap,
-    bumpScale: isMarble ? .008 : isWood ? .022 : isSlate ? .035 : .018,
-    roughnessMap: floorDetails.roughnessMap,
-    roughness: isMarble
-      ? draft.templateId === "pavilion"
-        ? 0.42
-        : 0.22
-      : isWood
-        ? 0.48
-        : isSlate
-          ? 0.7
-          : isPolishedConcrete
-            ? 0.52
-            : 0.78,
-    metalness: isMarble ? 0.035 : 0.008,
-    clearcoat: isMarble
-      ? draft.templateId === "pavilion"
-        ? 0.24
-        : 0.48
-      : isWood
-        ? 0.16
-      : isSlate
-        ? 0.045
-        : isPolishedConcrete
-          ? 0.1
-          : 0.025,
-    clearcoatRoughness: isMarble
-      ? draft.templateId === "pavilion"
-        ? 0.42
-        : 0.2
-      : isWood
-        ? 0.52
-        : 0.82,
-    envMapIntensity: isMarble
-      ? draft.templateId === "pavilion"
-        ? 0.48
-        : 0.9
-      : isWood
-        ? 0.46
-        : 0.25,
-  });
-  floor.userData.surfaceRole = "floor";
+  const finishes: RoomFinishes = {
+    wall: roomFinish(draft, "wall", premiumQuality.surfaceAnisotropy),
+    floor: roomFinish(draft, "floor", premiumQuality.surfaceAnisotropy),
+    ceiling: roomFinish(draft, "ceiling", premiumQuality.surfaceAnisotropy),
+  };
+  const makeMaterial = (role: RoomSurfaceRole) =>
+    new THREE.MeshPhysicalMaterial({ ...finishes[role], userData: { surfaceRole: role } });
+  const wall = makeMaterial("wall");
+  const ceiling = makeMaterial("ceiling");
+  const floor = makeMaterial("floor");
   const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floor);
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.receiveShadow = true;
@@ -1983,14 +937,11 @@ function buildRoom(
     });
     const skylightWidth = 10.5;
     const skylightDepth = 6.5;
-    const skyGlass = new THREE.MeshPhysicalMaterial({
+    const skyGlass = new THREE.MeshStandardMaterial({
       color: "#e9f3f6",
       emissive: "#d8edff",
       emissiveIntensity: 1.65,
-      roughness: 0.14,
-      transmission: 0.28,
-      transparent: true,
-      opacity: 0.9,
+      roughness: 0.42,
       side: THREE.DoubleSide,
     });
     [-1, 1].forEach((zone) => {
@@ -2088,6 +1039,10 @@ function buildRoom(
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   });
+  scene.traverse(object => {
+    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshPhysicalMaterial && object.material.userData.surfaceRole)
+      projectRoomUv(object.geometry);
+  });
   const decorObjects = draft.decor.map((item) =>
     createDecor(item, selectedDecorId === item.id),
   );
@@ -2108,6 +1063,7 @@ function buildRoom(
     w,
     d,
     h,
+    finishes,
     decorObjects,
     floorMesh,
     wallSurfaces,
@@ -2119,170 +1075,28 @@ function buildRoom(
   };
 }
 
-type RoomSurfaceRole = "wall" | "floor" | "ceiling";
-
-function roomSurfaceMaterials(scene: THREE.Scene, role: RoomSurfaceRole) {
-  const materials = new Set<THREE.MeshPhysicalMaterial>();
-  scene.traverse((object) => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.material) return;
-    const candidates = Array.isArray(mesh.material)
-      ? mesh.material
-      : [mesh.material];
-    candidates.forEach((material) => {
-      if (material.userData.surfaceRole === role)
-        materials.add(material as THREE.MeshPhysicalMaterial);
-    });
-  });
-  return materials;
-}
-
-function replaceRoomSurfaceTexture(
-  materials: Set<THREE.MeshPhysicalMaterial>,
-  texture: THREE.Texture,
-  details: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
-) {
-  const previous = new Set<THREE.Texture>();
-  materials.forEach((material) => {
-    if (material.map && material.map !== texture) previous.add(material.map);
-    if (material.bumpMap && material.bumpMap !== details.bumpMap) previous.add(material.bumpMap);
-    if (material.roughnessMap && material.roughnessMap !== details.roughnessMap) previous.add(material.roughnessMap);
-    material.map = texture;
-    material.bumpMap = details.bumpMap;
-    material.normalMap = null;
-    material.roughnessMap = details.roughnessMap;
-    material.needsUpdate = true;
-  });
-  previous.forEach((item) => item.dispose());
-}
-
 function updateRoomSurface(
   scene: THREE.Scene,
   draft: GalleryDraft,
-  w: number,
-  d: number,
+  finishes: RoomFinishes,
   role: RoomSurfaceRole,
 ) {
-  const materials = roomSurfaceMaterials(scene, role);
-  if (!materials.size) return;
-  if (role === "wall") {
-    const texture = createSurfaceTexture(draft.wall, wallColors[draft.wall]);
-    texture.repeat.multiplyScalar(Math.max(1, w / 25));
-    const details = createSurfaceDetailMaps(draft.wall);
-    [details.bumpMap, details.roughnessMap].forEach((item) => item.repeat.copy(texture.repeat));
-    replaceRoomSurfaceTexture(materials, texture, details);
-    const profile = wallProfiles[draft.wall];
-    materials.forEach((material) => {
-      material.color.set(profile.color);
-      material.roughness = profile.roughness;
-      material.bumpScale = profile.bump;
-      material.clearcoat = profile.clearcoat;
-      material.envMapIntensity = 0.2;
-      material.emissive.set("#000000");
-      material.emissiveIntensity = 0;
-    });
-    return;
-  }
-  if (role === "floor") {
-    const texture = createSurfaceTexture(draft.floor, floorColors[draft.floor]);
-    const tile = premiumFloorTiles[draft.floor];
-    const authored = [...materials][0].userData;
-    if (tile) {
-      if (authored.metricUv) texture.repeat.setScalar((authored.tile_metres ?? 4) / tile);
-      else texture.repeat.set(w / tile, d / tile);
-    } else texture.repeat.multiplyScalar(Math.max(1, Math.max(w, d) / 18));
-    const details = createSurfaceDetailMaps(draft.floor);
-    [details.bumpMap, details.roughnessMap].forEach((item) => item.repeat.copy(texture.repeat));
-    // Albedo carries centimetre-scale mineral/cloud variation. Independent relief
-    // is millimetric, not a 3-metre-wide noisy heightfield. AO stays on TEXCOORD_1.
-    if (tile) details.bumpMap.repeat.multiplyScalar(4);
-    replaceRoomSurfaceTexture(materials, texture, details);
-    const marble = draft.floor === "marble" || draft.floor === "black-marble";
-    const wood =
-      draft.floor === "oak" ||
-      draft.floor === "walnut" ||
-      draft.floor === "dark-oak" || draft.floor === "parquet";
-    const slate = draft.floor === "slate";
-    const polishedConcrete = draft.floor === "dark-concrete";
-    materials.forEach((material) => {
-      material.color.set("#eeeae1");
-      material.roughness = marble
-        ? 0.24
-        : wood
-          ? 0.54
-          : slate
-            ? 0.7
-            : polishedConcrete
-              ? 0.52
-              : 0.82;
-      material.bumpScale = tile ? (wood ? .0012 : slate ? .003 : .0015) : marble ? .008 : wood ? .022 : slate ? .035 : .018;
-      if (tile) material.roughness = wood ? .5 : slate ? .74 : .6;
-      material.metalness = marble ? 0.02 : 0.005;
-      material.clearcoat = marble
-        ? 0.44
-        : wood
-          ? 0.1
-          : slate
-            ? 0.035
-            : polishedConcrete
-              ? 0.1
-              : 0.01;
-      material.clearcoatRoughness = marble ? 0.22 : 0.72;
-      material.envMapIntensity = marble ? 0.88 : wood ? 0.46 : 0.24;
-    });
-    return;
-  }
-  const finish = draft.ceiling ?? "gallery";
-  const profile = {
-    gallery: {
-      surface: "chalk" as const,
-      color: "#e8e5dc",
-      roughness: 0.84,
-      emissive: "#fffaf0",
-      glow: 0.035,
-    },
-    warm: {
-      surface: "warm" as const,
-      color: "#c6b498",
-      roughness: 0.8,
-      emissive: "#e3c79e",
-      glow: 0.04,
-    },
-    dark: {
-      surface: "charcoal" as const,
-      color: "#272a27",
-      roughness: 0.74,
-      emissive: "#363a34",
-      glow: 0.025,
-    },
-    skylight: {
-      surface: "chalk" as const,
-      color: "#e7ecea",
-      roughness: 0.76,
-      emissive: "#dceeff",
-      glow: 0.055,
-    },
-    vaulted: {
-      surface: "limestone" as const,
-      color: "#ded3c1",
-      roughness: 0.83,
-      emissive: "#ede6d9",
-      glow: 0.018,
-    },
-  }[finish];
-  const texture = createSurfaceTexture(profile.surface, profile.color);
-  texture.repeat.multiplyScalar(Math.max(1, Math.max(w, d) / 24));
-  const details = createSurfaceDetailMaps(profile.surface);
-  [details.bumpMap, details.roughnessMap].forEach((item) => item.repeat.copy(texture.repeat));
-  replaceRoomSurfaceTexture(materials, texture, details);
-  materials.forEach((material) => {
-    material.color.set(profile.color);
-    material.roughness = profile.roughness;
-    material.bumpScale = finish === "vaulted" ? .018 : finish === "warm" ? .01 : .006;
-    material.envMapIntensity = 0.16;
-    material.emissive.set(profile.emissive);
-    material.emissiveIntensity = profile.glow;
+  const previous = finishes[role];
+  const next = roomFinish(draft, role, previous.map.anisotropy);
+  finishes[role] = next;
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const material = object.material;
+    if (material instanceof THREE.MeshPhysicalMaterial && material.userData.surfaceRole === role) {
+      material.setValues(next);
+      material.needsUpdate = true;
+    }
   });
+  previous.map.dispose();
+  previous.bumpMap.dispose();
+  if (role !== "ceiling") return;
+  const finish = draft.ceiling ?? "gallery";
+  const [w, d] = getTemplate(draft.templateId).dimensions;
   const ceilingPlane = scene.children.find((object) =>
     object.name.startsWith("ceiling-design-"),
   );
@@ -2475,7 +1289,8 @@ function addLighting(
   if (authored) {
     settings.ambient *= 0.8;
     settings.hemi *= 0.9;
-    if (draft.templateId === "pavilion") settings.key *= 0.8;
+    if (draft.templateId === "white-cube") settings.key *= .87;
+    if (draft.templateId === "pavilion") settings.key *= .78;
     if (draft.templateId === "nocturne") settings.key *= 0.65;
   }
   // The environment stays neutral; only this room-owned rig changes presets.
@@ -2521,8 +1336,9 @@ function addLighting(
       draft.templateId === "pavilion" ? 8.6 : 6.6, d * 0.3);
     main.target.position.set(-w * 0.15, 0, -d * 0.2);
   }
+  // Nocturne's timber ceiling is excluded from shadow casting. Let the
+  // directional key ground the plinth, artwork frames and custom objects too.
   main.castShadow = true;
-  if (authored && draft.templateId === "nocturne") main.castShadow = false;
   main.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   main.shadow.bias = -0.00018;
   // Keep the shadow attached to feet, plinths and frames. The previous large
@@ -2584,75 +1400,12 @@ function addLighting(
     }
   }
 
-  const artworkTargets = draft.artworks
-    .filter((artwork) => !artwork.hidden)
-    .slice(0, getTemplate(draft.templateId).maxArtworks)
-    .map((artwork) => ({
-      artworkId: artwork.id,
-      ...artworkLightPose(artwork, w, d, h),
-    }));
-  const lightTargets = artworkTargets.length
-    ? artworkTargets
-    : [-0.27, 0, 0.27].map((ratio) => ({
-        artworkId: undefined,
-        source: new THREE.Vector3(w * ratio, h - 0.35, -d * 0.08),
-        target: new THREE.Vector3(w * ratio, 0, -d * 0.08),
-      }));
-  const fixtureMaterial = new THREE.MeshStandardMaterial({
-    color: draft.lighting === "daylight" ? "#deddd8" : "#171816",
-    metalness: 0.72,
-    roughness: 0.24,
-  });
-  const bulbMaterial = new THREE.MeshStandardMaterial({
-    color: "#fff7df",
-    emissive: settings.color,
-    emissiveIntensity: 3.2,
-    roughness: 0.18,
-  });
-  const down = new THREE.Vector3(0, -1, 0);
-  const installations: Array<{
-    artworkId?: string;
-    mount: THREE.Mesh;
-    stem: THREE.Mesh;
-    joint: THREE.Mesh;
-    head: THREE.Mesh;
-    bulb: THREE.Mesh;
-    spot: THREE.SpotLight;
-    target: THREE.Object3D;
-  }> = [];
+  const artworks = draft.artworks.filter(artwork => !artwork.hidden)
+    .slice(0, getTemplate(draft.templateId).maxArtworks);
+  const count = artworks.length || 3;
+  const place = createSpotFixtures(rig, count, draft, settings.color, dollhouse);
   const shadowBudget = shadowMapSize >= 2048 ? 3 : shadowMapSize >= 1024 ? 2 : 1;
-  lightTargets.forEach(({ artworkId, source, target }, index) => {
-    const direction = target.clone().sub(source).normalize();
-    const mount = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.13, 0.13, 0.07, 24),
-      fixtureMaterial,
-    );
-    mount.position.set(source.x, h - 0.05, source.z);
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.026, 0.15, 14),
-      fixtureMaterial,
-    );
-    stem.position.set(source.x, h - 0.16, source.z);
-    const joint = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 18, 12),
-      fixtureMaterial,
-    );
-    joint.position.set(source.x, h - 0.24, source.z);
-    const head = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.14, 0.3, 24),
-      fixtureMaterial,
-    );
-    head.position.copy(source);
-    head.quaternion.setFromUnitVectors(down, direction);
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 16, 10),
-      bulbMaterial,
-    );
-    bulb.position.copy(source).addScaledVector(direction, 0.16);
-    [mount, stem, joint, head, bulb].forEach((object) => {
-      object.userData.hideInCutaway = true;
-      object.visible = !dollhouse;
-    });
+  const installations = Array.from({ length: count }, (_, index) => {
     const spot = new THREE.SpotLight(
       settings.color,
       settings.spot,
@@ -2661,8 +1414,6 @@ function addLighting(
       0.72,
       1.55,
     );
-    spot.position.copy(bulb.position);
-    spot.target.position.copy(target);
     spot.castShadow = index < shadowBudget;
     if (spot.castShadow) {
       const spotShadowSize = Math.min(1024, shadowMapSize);
@@ -2673,29 +1424,24 @@ function addLighting(
       spot.shadow.camera.near = 0.2;
       spot.shadow.camera.far = Math.max(12, h * 1.8);
     }
-    rig.add(mount, stem, joint, head, bulb, spot, spot.target);
-    installations.push({
-      artworkId,
-      mount,
-      stem,
-      joint,
-      head,
-      bulb,
-      spot,
-      target: spot.target,
-    });
+    rig.add(spot, spot.target);
+    return { artworkId: artworks[index]?.id, spot };
   });
-  return { count: lightTargets.length, rig, installations };
+  const lighting = { count, rig, installations, place };
+  updateLightingLayout(lighting, draft, w, d, h);
+  return lighting;
 }
 
 function updateLightingLayout(
-  lighting: ReturnType<typeof addLighting>,
+  lighting: {
+    installations: { artworkId?: string; spot: THREE.SpotLight }[];
+    place: ReturnType<typeof createSpotFixtures>;
+  },
   draft: GalleryDraft,
   w: number,
   d: number,
   h: number,
 ) {
-  const down = new THREE.Vector3(0, -1, 0);
   lighting.installations.forEach((installation, index) => {
     const artwork = installation.artworkId
       ? draft.artworks.find((item) => item.id === installation.artworkId)
@@ -2711,15 +1457,11 @@ function updateLightingLayout(
           source: fallbackTarget.clone().setY(h - 0.35),
           target: fallbackTarget,
         };
-    const direction = target.clone().sub(source).normalize();
-    installation.mount.position.set(source.x, h - 0.05, source.z);
-    installation.stem.position.set(source.x, h - 0.16, source.z);
-    installation.joint.position.set(source.x, h - 0.24, source.z);
-    installation.head.position.copy(source);
-    installation.head.quaternion.setFromUnitVectors(down, direction);
-    installation.bulb.position.copy(source).addScaledVector(direction, 0.16);
-    installation.spot.position.copy(installation.bulb.position);
-    installation.target.position.copy(target);
+    if (draft.ceiling === "vaulted") {
+      const ratio = THREE.MathUtils.clamp(.5 + source.x / (w * .96), 0, 1);
+      source.y -= 1.35 - Math.sin(ratio * Math.PI) * 1.26;
+    }
+    lighting.place(index, installation.spot, source, target);
   });
 }
 
@@ -3066,8 +1808,9 @@ function createArtworkObject(
   group.userData.artworkId = artwork.id;
   group.name = `artwork-${artwork.id}`;
   const frame = new THREE.Mesh(
-    new RoundedBoxGeometry(1, 1, 0.085, 4, 0.018),
+    new THREE.BufferGeometry(),
     new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
       color: "#1c1b19",
       metalness: 0.12,
       roughness: 0.38,
@@ -3080,8 +1823,9 @@ function createArtworkObject(
   frame.castShadow = true;
   frame.receiveShadow = true;
   const mat = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
+    new THREE.BufferGeometry(),
     new THREE.MeshStandardMaterial({
+      vertexColors: true,
       color: "#f1efe8",
       roughness: 0.88,
       metalness: 0,
@@ -3123,7 +1867,7 @@ function syncArtworkObject(
   anisotropy = 8,
 ) {
   const frame = group.getObjectByName("artwork-frame") as THREE.Mesh<
-    RoundedBoxGeometry,
+    THREE.BufferGeometry,
     THREE.MeshPhysicalMaterial
   >;
   const canvas = group.getObjectByName("artwork-canvas") as THREE.Mesh<
@@ -3131,7 +1875,7 @@ function syncArtworkObject(
     THREE.MeshBasicMaterial
   >;
   const mat = group.getObjectByName("artwork-mat") as THREE.Mesh<
-    THREE.PlaneGeometry,
+    THREE.BufferGeometry,
     THREE.MeshStandardMaterial
   >;
   const metrics = artworkPresentationMetrics(artwork);
@@ -3143,18 +1887,9 @@ function syncArtworkObject(
   ].join(":");
   if (group.userData.presentationKey !== presentationKey) {
     frame.geometry.dispose();
-    frame.geometry = new RoundedBoxGeometry(
-      metrics.outerWidth,
-      metrics.outerHeight,
-      metrics.depth,
-      4,
-      Math.min(0.018, metrics.frameBorder * 0.42),
-    );
+    frame.geometry = createMountGeometry(metrics);
     mat.geometry.dispose();
-    mat.geometry = new THREE.PlaneGeometry(
-      metrics.imageWidth + metrics.matBorder * 2,
-      metrics.imageHeight + metrics.matBorder * 2,
-    );
+    mat.geometry = createMountGeometry(metrics, true);
     canvas.geometry.dispose();
     canvas.geometry = new THREE.PlaneGeometry(
       metrics.imageWidth,
@@ -3166,6 +1901,40 @@ function syncArtworkObject(
     group.userData.scale = artwork.scale;
     group.userData.presentationKey = presentationKey;
   }
+  const frameStyle = artwork.frame ?? "black";
+  if (group.userData.frameStyle !== frameStyle) {
+    const wood = frameStyle === "oak" || frameStyle === "dark-wood";
+    const metal = frameStyle === "metal";
+    frame.material.map?.dispose();
+    frame.material.map = wood ? createWoodFrameTexture(frameStyle === "dark-wood") : null;
+    frame.material.color.set(wood ? "#ffffff" : metal ? "#a9aaa7" : frameStyle === "black" ? "#1c1b19" : "#eeeae0");
+    frame.material.metalness = metal ? .74 : frameStyle === "black" ? .15 : .02;
+    frame.material.roughness = metal ? .27 : wood ? .5 : frameStyle === "none" ? .75 : .36;
+    frame.material.clearcoat = metal ? .28 : wood ? .1 : frameStyle === "none" ? 0 : .2;
+    frame.material.clearcoatRoughness = metal ? .32 : .52;
+    frame.material.envMapIntensity = metal ? .92 : .48;
+    frame.material.needsUpdate = true;
+    group.userData.frameStyle = frameStyle;
+  }
+  frame.material.emissive.set(selected ? "#282414" : "#000000");
+  frame.material.emissiveIntensity = selected ? .2 : 0;
+  const matStyle = artwork.mat ?? "none";
+  mat.visible = matStyle !== "none";
+  mat.material.color.set(
+    matStyle === "black"
+      ? "#171815"
+      : matStyle === "warm-white"
+        ? "#e8e0d1"
+        : "#f2f0e9",
+  );
+  mat.material.roughness = matStyle === "black" ? 0.8 : 0.9;
+  group.visible = !artwork.hidden;
+  group.userData.locked = Boolean(artwork.locked);
+  const config = WALLS[artwork.wall];
+  const [px, py, pz] = config.position(artwork.x, artwork.y, w, d);
+  group.position.set(px, py, pz);
+  group.rotation.set(...config.rotation);
+  group.userData.wall = artwork.wall;
   if (group.userData.source !== artwork.src) {
     const previous = canvas.material.map;
     group.userData.source = artwork.src;
@@ -3200,63 +1969,6 @@ function syncArtworkObject(
     canvas.material.needsUpdate = true;
     previous?.dispose();
   }
-  const frameColor =
-    artwork.frame === "white"
-      ? "#eeeae0"
-      : artwork.frame === "oak"
-        ? "#d8c4aa"
-        : artwork.frame === "dark-wood"
-          ? "#8b7a70"
-          : artwork.frame === "metal"
-            ? "#a9aaa7"
-        : "#1c1b19";
-  const frameStyle = artwork.frame ?? "black";
-  if (group.userData.frameStyle !== frameStyle) {
-    frame.material.map?.dispose();
-    frame.material.map =
-      frameStyle === "oak"
-        ? createWoodFrameTexture(false)
-        : frameStyle === "dark-wood"
-          ? createWoodFrameTexture(true)
-          : null;
-    group.userData.frameStyle = frameStyle;
-  }
-  frame.visible = true;
-  frame.material.color.set(frameColor);
-  frame.material.emissive.set(selected ? "#282414" : "#000000");
-  frame.material.emissiveIntensity = selected ? 0.2 : 0;
-  frame.material.metalness = frameStyle === "metal" ? 0.74 : frameStyle === "black" ? 0.15 : 0.02;
-  frame.material.roughness =
-    frameStyle === "metal"
-      ? 0.27
-      : frameStyle === "oak" || frameStyle === "dark-wood"
-        ? 0.5
-        : frameStyle === "none"
-          ? 0.62
-          : 0.36;
-  frame.material.clearcoat =
-    frameStyle === "metal" ? 0.28 : frameStyle === "oak" || frameStyle === "dark-wood" ? 0.1 : 0.2;
-  frame.material.clearcoatRoughness = frameStyle === "metal" ? 0.32 : 0.52;
-  frame.material.envMapIntensity = frameStyle === "metal" ? 0.92 : 0.48;
-  const matStyle = artwork.mat ?? "none";
-  mat.visible = matStyle !== "none";
-  mat.material.color.set(
-    matStyle === "black"
-      ? "#171815"
-      : matStyle === "warm-white"
-        ? "#e8e0d1"
-        : "#f2f0e9",
-  );
-  mat.material.roughness = matStyle === "black" ? 0.8 : 0.9;
-  mat.material.needsUpdate = true;
-  frame.material.needsUpdate = true;
-  group.visible = !artwork.hidden;
-  group.userData.locked = Boolean(artwork.locked);
-  const config = WALLS[artwork.wall];
-  const [px, py, pz] = config.position(artwork.x, artwork.y, w, d);
-  group.position.set(px, py, pz);
-  group.rotation.set(...config.rotation);
-  group.userData.wall = artwork.wall;
 }
 
 function syncDecorObject(
@@ -3542,6 +2254,7 @@ function GallerySceneRenderer({
     const focusCanvas = () =>
       renderer.domElement.focus({ preventScroll: true });
     renderer.domElement.addEventListener("pointerdown", focusCanvas);
+    const lightTables = prepareAreaLighting();
     const baseEnvironmentTarget = createGalleryEnvironment(
       renderer,
       currentDraft.templateId,
@@ -3591,6 +2304,7 @@ function GallerySceneRenderer({
       w,
       d,
       h,
+      finishes,
       decorObjects,
       floorMesh,
       wallSurfaces,
@@ -3858,15 +2572,20 @@ function GallerySceneRenderer({
         idleWindow.cancelIdleCallback(reflectionIdle);
       reflectionIdle = 0;
     };
+    const roomProbe = new THREE.Vector3(0, h * .48,
+      currentDraft.templateId === "pavilion" ? 9 : currentDraft.templateId === "nocturne" ? 3.2 : 0);
+    const roomBoundsForProbe = new THREE.Vector3(w / 2, 0, d / 2);
+    let probeFloor: THREE.MeshPhysicalMaterial | undefined;
     const bakeRoomReflection = () => {
       reflectionFrame = 0;
       if (disposed || quality.tier === "low") return;
       // A delayed probe callback can run before the next presentation RAF. Its
       // progress is then unchanged even though playback is active. Check the
       // explicit transport state too, so slow frames cannot admit a probe bake.
-      if (arrivalReady && latest.current.presentation &&
-        (latest.current.presentation.current.playing?.current ||
-        reflectionProgress !== latest.current.presentation.current.progress)) {
+      // Avoid baking an untextured floor or wall after a slow swatch change.
+      const presentation = latest.current.presentation?.current;
+      if (arrivalReady && (sceneTexturesPending || (presentation &&
+        (presentation.playing?.current || reflectionProgress !== presentation.progress)))) {
         scheduleRoomReflection();
         return;
       }
@@ -3924,13 +2643,18 @@ function GallerySceneRenderer({
           rememberVisibility(object, false);
       });
       premiumEnvironment?.apply(false, currentDraft);
+      if (probeFloor !== floorMesh.material) {
+        probeFloor = floorMesh.material;
+        projectRoomProbe(probeFloor, roomProbe, roomBoundsForProbe);
+      }
+      roomBoundsForProbe.y = 0;
       let nextTarget: THREE.WebGLRenderTarget | null = null;
       try {
         nextTarget = captureRoomEnvironment(
           renderer,
           scene,
           baseEnvironment,
-          new THREE.Vector3(0, h * 0.48, currentDraft.templateId === "pavilion" ? 9 : currentDraft.templateId === "nocturne" ? 3.2 : 0),
+          roomProbe,
           Math.max(w, d) * 1.8,
           premiumQuality.reflectionProbeSize,
         );
@@ -3948,6 +2672,9 @@ function GallerySceneRenderer({
           material.needsUpdate = true;
         });
         premiumEnvironment?.apply(isCutawayActive(), currentDraft);
+      }
+      if (nextTarget || reflectionEnvironmentTarget) {
+        roomBoundsForProbe.y = currentDraft.templateId === "pavilion" && currentDraft.ceiling === "skylight" ? 8.9 : h;
       }
       if (!nextTarget) return;
       const previous = reflectionEnvironmentTarget;
@@ -4793,11 +3520,11 @@ function GallerySceneRenderer({
         )
         .join("|");
       if (next.wall !== currentDraft.wall)
-        updateRoomSurface(scene, next, w, d, "wall");
+        updateRoomSurface(scene, next, finishes, "wall");
       if (next.floor !== currentDraft.floor)
-        updateRoomSurface(scene, next, w, d, "floor");
+        updateRoomSurface(scene, next, finishes, "floor");
       if ((next.ceiling ?? "gallery") !== (currentDraft.ceiling ?? "gallery"))
-        updateRoomSurface(scene, next, w, d, "ceiling");
+        updateRoomSurface(scene, next, finishes, "ceiling");
       const nextArtworkIds = new Set(next.artworks.map((item) => item.id));
       artworkObjects.slice().forEach((object) => {
         if (nextArtworkIds.has(object.userData.artworkId)) return;
@@ -4891,7 +3618,7 @@ function GallerySceneRenderer({
           premiumEnvironment?.loaded ?? false,
         );
         applyCutawayMode();
-      } else if (previousLayoutKey !== nextLayoutKey)
+      } else if (previousLayoutKey !== nextLayoutKey || next.ceiling !== currentDraft.ceiling)
         updateLightingLayout(lighting, next, w, d, h);
       currentDraft = next;
       sceneRevision += 1;
@@ -4977,20 +3704,14 @@ function GallerySceneRenderer({
           window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 700,
         element, floor: floorMesh, exteriorWalls, architecture, roof,
         ceiling: ceilingPlane, ceilingDetails,
-        prepareMaterial: (material) => preparePremiumRoomMaterial(material, currentDraft),
-        disposeTree: disposeObjectTree,
+        prepareMaterial: (material, geometry) =>
+          prepareRoomMaterial(material, geometry, finishes, premiumQuality.surfaceAnisotropy),
+        // The procedural shell and the GLB replacement share the active swatches.
+        disposeTree: (root) => disposeObjectTree(root, sceneTextures(scene)),
         onProgress: (progress) => reportArrival("Loading architecture and materials…", progress * .7),
         onSettled: () => { environmentSettled = true; },
         onReady: () => {
           if (disposed) return;
-          // Respect material edits made while the GLB was loading.
-          const defaults = currentDraft.templateId === "white-cube"
-            ? { wall: "chalk", floor: "concrete" }
-            : currentDraft.templateId === "nocturne"
-              ? { wall: "charcoal", floor: "dark-oak" }
-              : { wall: "travertine", floor: "marble" };
-          if (currentDraft.wall !== defaults.wall) updateRoomSurface(scene, currentDraft, w, d, "wall");
-          if (currentDraft.floor !== defaults.floor || premiumFloorTiles[currentDraft.floor]) updateRoomSurface(scene, currentDraft, w, d, "floor");
           disposeAndRemove(scene, lighting.rig);
           lighting = addLighting(scene, currentDraft, w, d, h, isCutawayActive(), quality.shadowMapSize, quality.tier, true);
           storyArchitecture?.bind();
@@ -5002,7 +3723,7 @@ function GallerySceneRenderer({
     }
     if (!premiumEnvironment) { element.dataset.environment = "procedural"; environmentSettled = true; }
     const capture: GallerySceneCapture = async (options = {}) => {
-      await premiumEnvironment?.ready;
+      await Promise.all([premiumEnvironment?.ready, lightTables]);
       await waitForSceneTextures(scene);
       if (disposed) throw new Error("The 3D Space is no longer available.");
       const sourceWidth = Math.max(1, renderer.domElement.width);
@@ -5494,7 +4215,7 @@ function GallerySceneRenderer({
           const revision = arrivalRevision;
           void (async () => {
             reportArrival("Preparing the collection…", 78);
-            await waitForSceneTextures(scene, preparationAbort.signal);
+            await Promise.all([waitForSceneTextures(scene, preparationAbort.signal), lightTables]);
             if (disposed || revision !== arrivalRevision || !latest.current.contentReady) return;
             reportArrival("Lighting your Space…", 90);
             cancelScheduledRoomReflection();

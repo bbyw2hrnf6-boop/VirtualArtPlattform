@@ -28,6 +28,7 @@ const noArtwork = () => {};
 export function ShowcaseStage({ id, title, rooms, controls, poster, alt, children, lighting, artworkCount, onArtwork = noArtwork }: StageProps) {
   const house = id === 'forest-fold-house';
   const collection = house ? 'forest-rooms' : 'obsidian-collection';
+  const flightDuration = house ? 38 : id === 'sculpture-pavilion' ? 28 : 26;
   const stage = useRef<HTMLElement>(null);
   const [Scene, setScene] = useState<typeof ObsidianScene | null>(null);
   const [status, dispatch] = useReducer(showcaseLoad, 'idle');
@@ -40,8 +41,10 @@ export function ShowcaseStage({ id, title, rooms, controls, poster, alt, childre
   const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   const ready = useCallback(() => dispatch('warmed'), []);
   const failed = useCallback(() => { setScene(null); dispatch('error'); }, []);
-  const enter = async (fly: boolean) => {
-    setStartInFlight(fly);
+  const enter = async () => {
+    // Keep the warm-up choice stable for this visit. A later OS preference
+    // change must not recreate WebGL or download the scene again.
+    setStartInFlight(!reduced);
     setRoom(0);
     setMode('walk');
     setTour(IDLE_VISITOR_TOUR);
@@ -56,10 +59,16 @@ export function ShowcaseStage({ id, title, rooms, controls, poster, alt, childre
   };
   useEffect(() => {
     if (status !== 100) return;
-    return afterProgressPaint(() => {
-      dispatch('reveal');
-      if (startInFlight) controls.current?.flight('start');
+    let frame = 0;
+    const cancel = afterProgressPaint(() => {
+      if (!startInFlight) return dispatch('reveal');
+      controls.current?.flight('start');
+      // The director queues its first draw on the next animation frame.
+      // Cover the Walk pose until that frame, especially the indoor hall
+      // before Forest's outdoor approach.
+      frame = requestAnimationFrame(() => dispatch('reveal'));
     });
+    return () => { cancel(); cancelAnimationFrame(frame); };
   }, [status, controls, startInFlight]);
   const browse = () => {
     setScene(null);
@@ -69,7 +78,7 @@ export function ShowcaseStage({ id, title, rooms, controls, poster, alt, childre
   const hint = typeof status === 'number' ? loadingPhase(status)
     : status === 'error' ? (house ? 'The 3D view could not load. Explore the house in the photographs below.' : 'The 3D view could not load. You can still explore every artwork below.')
     : saver ? (house ? 'Data Saver is on. Browse the photographs below, or choose to load the house.' : 'Data Saver is on. Browse the artworks below, or choose to load the 3D exhibition.')
-    : house || reduced ? 'Explore freely on desktop or mobile.' : 'A short opening flight, then explore freely. Skip at any time.';
+    : reduced ? 'Explore freely on desktop or mobile.' : `${flightDuration}-second opening flight. Skip at any time.`;
   const label = house ? 'house' : 'exhibition';
   const roomNumber = (index: number) => house ? '' : String(index + 1).padStart(2, '0') + ' / ';
 
@@ -86,11 +95,9 @@ export function ShowcaseStage({ id, title, rooms, controls, poster, alt, childre
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={status}>
             <span><i style={{ width: status + '%' }} /></span>{status}%
           </div> :
-          <button className="obsidian__enter" onClick={() => void enter(!house)}>
+          <button className="obsidian__enter" onClick={() => void enter()}>
             {status === 'error' ? `Try the ${label} again ↗` : `Enter the ${label} ↗`}
           </button>}
-        {house && !reduced && typeof status !== 'number' &&
-          <button className="forest-house__flight-entry" onClick={() => void enter(true)}>Take the flight · 38 sec ↗</button>}
         <p className="obsidian__status" role="status">{hint}</p>
         <a href={'#' + collection} onClick={e => { e.preventDefault(); document.getElementById(collection)?.scrollIntoView(); }}>
           {house ? 'Discover the house ↓' : 'View the collection ↓'}
@@ -115,7 +122,7 @@ export function ShowcaseStage({ id, title, rooms, controls, poster, alt, childre
         onOpenArtworkDirectory={house ? undefined : browse}
         artworkCount={artworkCount} artworkDirectoryId={collection} artworkDirectoryDialog={false} showHelp={false}
       />
-      <FlightControls state={flight} controls={controls} duration={house ? 38 : id === 'sculpture-pavilion' ? 28 : 26} reduced={reduced} house={house}/>
+      <FlightControls state={flight} controls={controls} duration={flightDuration} reduced={reduced} house={house}/>
       <div className="arrange-zoom obsidian__zoom" role="group" aria-label="Camera zoom">
         <button aria-label="Zoom out" onClick={() => controls.current?.zoom(-1)}>−</button>
         <button aria-label="Zoom in" onClick={() => controls.current?.zoom(1)}>+</button>

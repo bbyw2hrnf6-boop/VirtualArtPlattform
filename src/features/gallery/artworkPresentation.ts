@@ -1,25 +1,20 @@
 import type { Artwork, ArtworkFrame, ArtworkMat } from "./types";
+import type { FinishOption } from "./designCatalog";
 
-export const ARTWORK_FRAME_OPTIONS: ReadonlyArray<{
-  id: ArtworkFrame;
-  label: string;
-}> = [
-  { id: "black", label: "Thin Black" },
-  { id: "white", label: "Thin White" },
-  { id: "oak", label: "Natural Wood" },
-  { id: "dark-wood", label: "Dark Wood" },
-  { id: "metal", label: "Brushed Metal" },
-  { id: "none", label: "Frameless" },
+export const ARTWORK_FRAME_OPTIONS: FinishOption<ArtworkFrame>[] = [
+  ["black", 39, "Thin Black"],
+  ["white", 40, "Thin White"],
+  ["oak", 41, "Natural Wood"],
+  ["dark-wood", 42, "Dark Wood"],
+  ["metal", 43, "Brushed Metal"],
+  ["none", 44, "Frameless"],
 ];
 
-export const ARTWORK_MAT_OPTIONS: ReadonlyArray<{
-  id: ArtworkMat;
-  label: string;
-}> = [
-  { id: "white", label: "Gallery White" },
-  { id: "warm-white", label: "Warm White" },
-  { id: "black", label: "Black" },
-  { id: "none", label: "No Mat" },
+export const ARTWORK_MAT_OPTIONS: FinishOption<ArtworkMat>[] = [
+  ["white", 45, "Gallery White"],
+  ["warm-white", 46, "Warm White"],
+  ["black", 47, "Black"],
+  ["none", 48, "No Mat"],
 ];
 
 export type ArtworkPresentationMetrics = {
@@ -67,9 +62,9 @@ export function artworkPresentationMetrics(
 }
 
 export function artworkFrameLabel(frame: ArtworkFrame) {
-  return ARTWORK_FRAME_OPTIONS.find((option) => option.id === frame)?.label ?? frame;
+  return ARTWORK_FRAME_OPTIONS.find(([id]) => id === frame)?.[2] ?? frame;
 }
 
 export function artworkMatLabel(mat: ArtworkMat) {
-  return ARTWORK_MAT_OPTIONS.find((option) => option.id === mat)?.label ?? mat;
+  return ARTWORK_MAT_OPTIONS.find(([id]) => id === mat)?.[2] ?? mat;
 }

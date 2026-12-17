@@ -57,7 +57,7 @@ d6984d80c3f8410d6b57ba95e5b795d94eb7cd5d280d624ab9ab4263286ced85  aura-greige-mi
 
 `src/features/gallery/designCatalog.ts` is the Studio's visible catalogue: 16 wall and 15 floor choices. Newly authored IDs are `sage`, `ink-blue`, `dusty-rose`, `sand` (walls), and `cork`, `terracotta`, `basalt-terrazzo`, `parquet` (floors). The parquet pattern is alternating-grain basketweave, not herringbone. Existing `linen`, `travertine` and `dark-oak` choices are now visible as well.
 
-The new surfaces are produced on demand by code in `GalleryScene.tsx`, using a deterministic seed per material. Albedo canvases use 512 × 512 sRGB; separate 256 × 256 scalar height and roughness canvases use linear data. Fine cork aggregate, tile grout, light chips in dark terrazzo and alternating wood grain distinguish the floors. At this resolution, an active procedural surface uses roughly 2 MiB for RGBA textures including mipmaps; the catalogue is not preloaded as a set of textures. Replacing a surface disposes replaced texture objects while preserving the imported AO map. No raster files, external textures or extra image-generation assets were added for this pass. Native Blender beauty renders and source files are separate deliverables.
+The surfaces are produced on demand by code in `src/features/gallery/scene/roomFinishes.ts`, using a deterministic seed per material. Albedo canvases use 512 × 512 sRGB. Independent height and roughness samples share a linear 256 × 256 RG8 texture. Fine cork aggregate, tile grout, light chips in dark terrazzo and alternating wood grain distinguish the floors. One active procedural finish uses about 1.5 MiB including mipmaps. Samples are generated on demand. Replacing a surface disposes replaced texture objects while preserving the imported AO map. No raster files, external textures or extra image-generation assets were added for this pass. Native Blender beauty renders and source files are separate deliverables.
 
 Provenance and rights: see `ASSET_LICENSES.md`. All four new wall colours and floor patterns were inspected in the actual Studio. Terracotta/parquet variation, parquet joints and dark terrazzo aggregate were softened after browser review. These checks do not establish photorealism or physical-phone performance.
 
@@ -99,3 +99,19 @@ IDs. `blender/production/v3/story/` contains packed,
 editable material closeups with byte-validated independent detail maps. Refer to
 its manifests for dimensions, hashes and the differences between Blender and
 Three.js. The original albedos and prior license records remain unchanged.
+
+## Studio finish previews
+
+`studio-finishes-v1.webp` holds 49 selection previews of 224 × 128 pixels each.
+Run `node scripts/studio-swatches.mjs` from the repository root with Node 22.23+
+and the libwebp command line tools. The generator samples the center of each
+mapped room albedo and draws representative studies of procedural finishes,
+ceiling fixtures, lighting, frames and mats. The geometric print is generated
+locally. Each catalog entry has a stable tile number. The 3D surfaces continue
+using their full-size textures independently of this sheet.
+
+## Studio runtime finishes and light response · 17 December 2026
+
+The editable room uses the same catalogue albedo on first entry, after an edit and when reopening a saved draft. This includes graphite concrete in Warm Gallery and white marble in Grand Forum. Their existing authored architecture, overhead details, UV1 occlusion atlases and Blender masters remain separate from the editable finish. UV0 on mounted editable surfaces is normalized to metres, including the 40 × 60 m Forum. The 1.6 m terracotta and 4 m parquet repeats keep the joints aligned with their relief.
+
+The lookup data in `premium-v3/ltc-r185.bin` contains the two half-float LTC tables for Three.js area lights. The active Studio renderer shares the 64 KiB lookup across mounts. Balanced and high tiers project the existing filtered reflection probe onto the room envelope. This approximation follows camera position but cannot resolve every partition or moving artwork. The low tier uses light cards. See `ASSET_LICENSES.md` for the lookup source and rebuild instructions.

@@ -1,7 +1,7 @@
 export function StoryPosterImage({ className }: { className?: string }) {
   return <picture className={className} aria-hidden="true">
-    <source media="(max-width:700px)" srcSet="./assets/templates/story/opening-mobile.webp" />
-    <img src="./assets/templates/story/opening-desktop.webp" alt="" fetchPriority="high" />
+    <source media="(max-width:700px)" srcSet="./assets/templates/story/opening-mobile.webp?v=3" />
+    <img src="./assets/templates/story/opening-desktop.webp?v=3" alt="" fetchPriority="high" />
   </picture>;
 }
 

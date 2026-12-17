@@ -83,7 +83,7 @@ function CreatorPortrait({ creator }: { creator: PublicCreatorDirectoryEntry }) 
 }
 
 function SpaceCover({ space }: { space: GalleryRecord }) {
-  const fallback = `/assets/templates/${space.templateId}-preview.webp?v=premium-v3`;
+  const fallback = `/assets/templates/${space.templateId}-preview.webp?v=studio-4`;
   return (
     <img
       src={discoverCoverSource(space) ?? fallback}
@@ -205,7 +205,7 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Creator, practice, Space or @handle"
+            placeholder="Name, Space, @handle"
             autoComplete="off"
             aria-controls="creator-directory-results"
           />
@@ -218,7 +218,7 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
             ? "Loading the public directory…"
             : hasError
               ? `${resultCount} available live ${resultCount === 1 ? "result" : "results"}. Part of the live directory is unavailable. Editorial previews are separate.`
-              : `${resultCount} live ${resultCount === 1 ? "result" : "results"}${isSearching ? ` for “${query.trim()}”` : ""}. Editorial previews are separate.`}
+              : `${resultCount} live ${resultCount === 1 ? "result" : "results"}. Editorial previews are separate.`}
         </p>
       </section>
 

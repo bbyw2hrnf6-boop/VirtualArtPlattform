@@ -24,16 +24,16 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         await page.getByRole('button',{name:id==='forest-fold-house'?'Enter the house ↗':'Enter the exhibition ↗',exact:true}).click();
         const scene=page.locator('.obsidian__scene');
         await expect(scene).toHaveAttribute('data-ready','true',{timeout:90_000});
+        await expect(scene).toHaveAttribute('data-camera-owner','flight');
+        await page.getByRole('button',{name:'Pause flight',exact:true}).click();
         if(id!=='forest-fold-house'){
-          await expect(scene).toHaveAttribute('data-camera-owner','flight');
-          await page.getByRole('button',{name:'Pause flight',exact:true}).click();
           for(const n of [0,300,600,900]){
             await page.getByRole('slider',{name:'Exhibition flight position'}).fill(String(n));
             await page.screenshot({path:info.outputPath(`${id}-flight-${n}.png`)});
           }
-          await page.getByRole('button',{name:'Exit flight',exact:true}).click();
-          await expect(scene).toHaveAttribute('data-camera-owner','visitor');
         }
+        await page.getByRole('button',{name:'Exit flight',exact:true}).click();
+        await expect(scene).toHaveAttribute('data-camera-owner','visitor');
         await expect(scene).toHaveAttribute('data-idle','true');
         await page.getByRole('button',{name:/^Guided tour/}).click();
         await expect(scene).toHaveAttribute('data-camera-owner','tour');

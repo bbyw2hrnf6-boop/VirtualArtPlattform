@@ -21,7 +21,7 @@ That permission is specific to their use within this LIEUVA project. It does not
 
 The three fictional studies in `public/assets/artworks/` were generated specifically for the product demo. Exact generation and processing details are recorded in [`public/assets/artworks/README.md`](./public/assets/artworks/README.md). They are not presented as works by a real artist.
 
-The three active preview images in `public/assets/templates/` are captures from the interactive Studio, refreshed on 2026-09-09. They replace the ImageGen concept images used previously. Their current role and provenance are recorded in [`public/assets/templates/README.md`](./public/assets/templates/README.md).
+The three active preview images in `public/assets/templates/` are captures from the interactive Studio, refreshed on 2026-12-17. They replace the ImageGen concept images used previously. Their current role and provenance are recorded in [`public/assets/templates/README.md`](./public/assets/templates/README.md).
 
 ## Material images
 
@@ -50,7 +50,7 @@ This notice records the repository's current licensing state without assigning n
 
 `blender/production/v1/` retains editable sources and three native 3840×2160 Cycles beauty masters. `v2/` retains packed editable beauty/runtime sources. `public/assets/templates/premium-v3/` contains the only six shipping template exports; older runtime versions, generated previews, backups and logs remain recoverable from Git history. `blender/production/v3/` holds the current editable sources, camera studies, runtime maps and 4K Cycles masters. Beauty staging uses the existing fictional demo studies, never Danny's licensed artwork, and is excluded from runtime exports.
 
-The three `public/assets/templates/*-preview.webp` images were refreshed from actual Studio capture output on 2026-09-09. They represent the interactive renderer, not the Cycles beauty masters. The user-provided architectural screenshots were used as visual references only and are not redistributed in product assets. No standalone reuse license for these project assets is granted here.
+The three `public/assets/templates/*-preview.webp` images were refreshed from actual Studio capture output on 2026-12-17. They represent the interactive renderer, not the Cycles beauty masters. The user-provided architectural screenshots were used as visual references only and are not redistributed in product assets. No standalone reuse license for these project assets is granted here.
 
 
 ## Studio design catalogue · 2026-09-08
@@ -137,3 +137,15 @@ The watercourt, studio and dusk HD WebPs are derived from the December 2026 Fore
 `public/assets/films/lieuva-three-worlds-20s.mp4` and its 720p delivery encode an original 20-second montage of the existing White Cube, Grand Forum, Obsidian, Sculpture Pavilion and Forest Fold House scenes. The soundtrack is original deterministic synthesis with no external music or audio samples. The film extends the visual treatment of the 18-second product-briefing intro, using retained Blender renders and additional views rendered from the existing Obsidian source. These are rendered scenes, not photographs or a continuous real-time walkthrough.
 
 The retained source schedule, added masters, sound synthesis, reproduction scripts and output checksums are recorded in [the film provenance](blender/showcases/three-world-film/). Existing artwork, material and scene provenance above continues to apply. No new standalone redistribution license is granted.
+
+## Studio area-light lookup · 17 December 2026
+
+`public/assets/materials/premium-v3/ltc-r185.bin` (65,536 bytes, SHA-256 `de13346ddf530f99127993fc850985997dcdadbdf5b3ea820072eb78b4c7c428`) is the two RGBA16F tables from the installed Three.js r185 `RectAreaLightTexturesLib`, serialized as little-endian data in the original order by `node scripts/pack-room-lighting.mjs`. The library credits Eric Heitz, Jonathan Dupuy, Stephen Hill and David Neubelt for the [linearly transformed cosine data](https://github.com/selfshadow/ltc_code/). Three.js is distributed under the MIT license. Its notice accompanies the lookup in `public/assets/materials/premium-v3/THREE-LICENSE.txt`. The project supplies no additional license for that data.
+
+## Studio furnishing previews
+
+`src/assets/studio-objects.webp` is an original orthographic render of the 13
+Studio objects in `src/features/gallery/scene/designObjects.ts`. The offline
+renderer uses the same geometry and the existing LIEUVA walnut, travertine,
+limestone and marble textures. It introduces no external media. Regenerate
+with `node --experimental-strip-types scripts/studio-objects.mjs`.

@@ -1,4 +1,33 @@
-.template-card { cursor: default; }
+/* Let all three rooms keep their native frame, including on touch screens. */
+.picker :focus-visible { outline-color: #505538; }
+.template-card-main:is(:hover, :focus-visible) .template-preview > span {
+  color: var(--ink);
+  background: var(--acid);
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .template-preview > img { transition: transform .45s ease-out; }
+  .template-card-main:hover img { transform: scale(1.025); }
+}
+.template-environment-facts {
+  display: grid;
+  grid-template-columns: 1.15fr .9fr 1.25fr;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid #b8b7af;
+  color: #56574f;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.template-environment-facts dd {
+  margin: 5px 0 0;
+  color: #343630;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+@media (min-width:901px) {
+  .template-card small { display: block; min-height: 3.2em; }
+}
 .template-card-main {
   display: block;
   width: 100%;

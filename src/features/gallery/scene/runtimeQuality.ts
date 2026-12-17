@@ -130,8 +130,10 @@ export function planarCollidersFromObjects(objects: THREE.Object3D[], eyeHeight 
   const box = new THREE.Box3();
   objects.forEach((root) => {
     root.updateWorldMatrix(true, true);
-    if (root.userData.decorId) {
-      box.setFromObject(root, true);
+    if (root.userData.decorId && root instanceof THREE.Group) {
+      // The hidden selection ring can extend well outside the editable footprint.
+      box.makeEmpty();
+      for (const part of root.children) if (!part.userData.noWalkCollision) box.expandByObject(part, true);
       if (!box.isEmpty() && box.max.y >= .08 && box.min.y <= eyeHeight + .2) colliders.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, name: root.name });
       return;
     }

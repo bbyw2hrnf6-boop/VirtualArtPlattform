@@ -18,7 +18,7 @@ type ExploreSpacesMenuProps = {
 const normalized = (value: string) => value.trim().toLocaleLowerCase();
 
 function SpaceCover({ space }: { space: GalleryRecord }) {
-  const fallback = `./assets/templates/${space.templateId}-preview.webp?v=premium-v3`;
+  const fallback = `./assets/templates/${space.templateId}-preview.webp?v=studio-4`;
   return (
     <img
       src={space.coverSrc ?? fallback}

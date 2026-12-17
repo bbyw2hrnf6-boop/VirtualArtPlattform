@@ -33,7 +33,7 @@ export default function ForestPage() {
   useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[]);
   useEffect(()=>{const title=document.title;document.title='Forest Fold House — LIEUVA';return()=>{document.title=title;};},[]);
   return <main className="obsidian forest-house">
-    <header className="obsidian__header"><a href="#/">LIEUVA <span>/ ARCHITECTURE</span></a><a href="#/">← Back to LIEUVA</a></header>
+    <header className="obsidian__header"><a href="#/" aria-label="LIEUVA home">LIEUVA <span>/ ARCHITECTURE</span></a><a href="#/">← Back to LIEUVA</a></header>
     <ShowcaseStage id="forest-fold-house" title="Forest Fold House" controls={controls} rooms={forestRooms}
       poster={asset + 'dusk-hd.webp'} alt="Two stone and oak wings joined by a glass bridge, overlooking a shallow woodland watercourt."
       lighting={<HouseLighting controls={controls} />}>

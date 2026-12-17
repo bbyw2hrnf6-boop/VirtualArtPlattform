@@ -1,14 +1,26 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ShowcaseCollection } from "./ShowcaseCollection";
+import { ShowcaseCollection, ThreeWorldsButton } from "./ShowcaseCollection";
 
 describe("LIEUVA showcase collection", () => {
+  it("offers a direct, motion-free path to the showcases before media preferences are available", () => {
+    for (const header of [false, true]) {
+      const html = renderToStaticMarkup(createElement(ThreeWorldsButton, { header }));
+      expect(html).toContain('aria-label="Explore showcases"');
+      expect(html).not.toContain("Watch");
+    }
+  });
+
   it("opens all three independent showcases without promising Studio templates", () => {
     const html = renderToStaticMarkup(createElement(ShowcaseCollection));
     expect(html).toContain("Enter Obsidian, Sculpture Pavilion and Forest Fold House.");
     expect(html.match(/class="showcase-card"/g)).toHaveLength(3);
     expect(html.match(/class="showcase-card__status"/g)).toHaveLength(3);
+    expect(html.match(/<img [^>]+loading="lazy" decoding="async"/g)).toHaveLength(3);
+    for (const name of ["Obsidian", "Sculpture Pavilion", "Forest Fold House"]) {
+      expect(html).toContain(`aria-label="Enter ${name}"`);
+    }
     expect(html).not.toContain('href="#/create"');
     expect(html.match(/href="#\/showcase\/obsidian"/g)).toHaveLength(2);
     expect(html).toContain('aria-label="Explore Obsidian: Art exhibitions"');

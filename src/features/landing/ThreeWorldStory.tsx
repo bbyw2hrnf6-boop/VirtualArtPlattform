@@ -144,7 +144,7 @@ export default function ThreeWorldStory() {
   const playLabel = playing ? 'Pause film' : finished ? 'Replay film' : started ? 'Resume film' : `Play film with sound · ${WORLD_STORY_DURATION} sec`;
   const status = error || (reduced ? 'Still view · Explore the worlds below' : loading ? 'Loading film…' : '');
 
-  return <section id="three-worlds" ref={host} className="world-story" aria-label="Three worlds cinematic story" data-playing={playing} data-motion={reduced ? 'reduced' : 'full'} data-chapter={index}>
+  return <section id="three-worlds" tabIndex={-1} ref={host} className="world-story" aria-label="Three worlds cinematic story" data-playing={playing} data-motion={reduced ? 'reduced' : 'full'} data-chapter={index}>
     <div className="world-story__stage" ref={frame} data-started={showFrame}>
       <img className="world-story__poster" src={time > 0 || reduced ? chapter.cover : POSTER} alt={`${time > 0 || reduced ? chapter.name : 'Art spaces'} in LIEUVA`} loading="lazy" />
       <video
@@ -184,11 +184,11 @@ export default function ThreeWorldStory() {
       {!reduced ? <div className="world-story__controls">
         <button type="button" className="world-story__transport" onClick={() => { void play(); }} aria-label={playing ? 'Pause film' : finished ? 'Replay from controls' : 'Play from controls'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? 'M6 4h4v16H6zm8 0h4v16h-4z' : 'M6 3.5v17l14-8.5z'} fill="currentColor" /></svg></button>
         <span className="world-story__time" aria-hidden="true">{timestamp(time)} / {timestamp(WORLD_STORY_DURATION)}</span>
-        <label className="world-story__scrub"><span className="world-story__visually-hidden">Film position</span><input type="range" min={0} max={WORLD_STORY_DURATION} step={0.1} value={time} onChange={event => seek(Number(event.target.value))} aria-label="Film position" aria-valuetext={`${timestamp(time)} of ${timestamp(WORLD_STORY_DURATION)}`} style={{ '--film-progress': `${time / WORLD_STORY_DURATION * 100}%` } as CSSProperties} /></label>
+        <label className="world-story__scrub"><span className="visually-hidden">Film position</span><input type="range" min={0} max={WORLD_STORY_DURATION} step={0.1} value={time} onChange={event => seek(Number(event.target.value))} aria-label="Film position" aria-valuetext={`${timestamp(time)} of ${timestamp(WORLD_STORY_DURATION)}`} style={{ '--film-progress': `${time / WORLD_STORY_DURATION * 100}%` } as CSSProperties} /></label>
         <button type="button" className="world-story__sound" onClick={toggleSound} aria-label={muted ? 'Unmute film' : 'Mute film'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" /><path d={muted ? 'M17 9l5 6m0-6l-5 6' : 'M17 8c2 2 2 6 0 8m3-11c4 4 4 10 0 14'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></button>
       </div> : null}
       <span className="world-story__status" role="status">{status}</span>
     </div>
-    <p id="world-film-description" className="world-story__visually-hidden">A twenty-second film of art, sculpture and architecture with an original instrumental soundtrack. Explore each world below the player.</p>
+    <p id="world-film-description" className="visually-hidden">A twenty-second film of art, sculpture and architecture with an original instrumental soundtrack. Explore each world below the player.</p>
   </section>;
 }

@@ -19,12 +19,12 @@ export function prepareGlazing(material: MeshStandardMaterial) {
   };
 }
 
-/** The Pavilion's nine black-base, emissive-only materials already contain
- * the complete Cycles transport. No need for light loops on each pixel of
- * the walls in the direct, refraction and reflected views. */
-export function pavilionSurface(material: Material) {
+/** Both galleries bake their nine shell/furniture surfaces as black-base,
+ * emissive-only materials. Keep their exact Cycles transport in the direct
+ * and reflected views without running a lighting shader on every pixel. */
+export function bakedSurface(material: Material) {
   if (!(material instanceof MeshStandardMaterial) || !material.emissiveMap ||
-      !material.name.endsWith('_transport') || material.color.getHex() !== 0) return material;
+      !/_(transport|baked)$/.test(material.name) || material.color.getHex() !== 0) return material;
   return new MeshBasicMaterial({
     name: material.name, map: material.emissiveMap, side: material.side,
     color: material.emissive.clone().multiplyScalar(material.emissiveIntensity),

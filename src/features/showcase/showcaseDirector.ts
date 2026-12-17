@@ -117,8 +117,15 @@ export function createShowcaseDirector(o: Options) {
       last=performance.now();publish(last,true);o.schedule();
     },
     update(now: number) {
-      if (!kind || kind === 'world' || paused) return;
-      if (o.reduced()) { this.pause(true); return; }
+      if (!kind || kind === 'world') return;
+      // Reduced motion disables flight playback and seeking. Hand back a
+      // reachable Walk view even if the visitor had already paused the flight.
+      if (o.reduced()) {
+        if (kind === 'flight') finish();
+        else if (!paused) this.pause(true);
+        return;
+      }
+      if (paused) return;
       const delta = Math.max(0,(now-last)/1000);last=now;elapsed+=delta;
       if (kind === 'flight') {
         const pose=applyFlight(o.camera,o.flight,elapsed/o.flight.duration);stop=pose.stop-1;

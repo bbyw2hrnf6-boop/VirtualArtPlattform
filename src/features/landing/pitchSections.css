@@ -2,7 +2,7 @@
 .aura-pilot > div:first-child > p {
   margin: 0;
   color: var(--acid, #d9ff43);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 680;
   letter-spacing: .2em;
   text-transform: uppercase;
@@ -17,7 +17,7 @@
   padding: 0 16px;
   background: var(--acid, #d9ff43);
   color: #151713;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: .13em;
   text-decoration: none;
@@ -38,19 +38,7 @@
 
 .aura-pilot,
 .aura-faq {
-  padding: clamp(88px, 13vh, 150px) clamp(24px, 8vw, 128px);
-}
-
-.aura-section-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(260px, .6fr);
-  align-items: end;
-  gap: 6vw;
-}
-
-.aura-section-heading > p {
-  grid-column: 1 / -1;
-  color: #62675b;
+  padding: clamp(64px, 7vw, 104px) 5vw;
 }
 
 .aura-section-heading h2,
@@ -67,30 +55,23 @@
   font-weight: 400;
 }
 
-.aura-section-heading > span {
-  display: block;
-  max-width: 430px;
-  padding-bottom: 8px;
-  color: #5f615b;
-  font-size: 13px;
-  line-height: 1.8;
-}
-
 .aura-pilot-options h3 {
-  margin: 64px 0 17px;
+  margin: 42px 0 17px;
+  color: #f1efe8;
   font: 400 clamp(28px, 2.4vw, 38px)/1 Instrument, Georgia, serif;
 }
 
 .aura-pilot-options p {
-  margin: 0;
-  font-size: 12px;
+  margin: 0 0 24px;
+  color: #b6b9b1;
+  font-size: 13px;
   line-height: 1.75;
 }
 
 .aura-pilot {
   display: grid;
   grid-template-columns: minmax(300px, .8fr) minmax(540px, 1.2fr);
-  gap: 8vw;
+  gap: 5vw;
   background: #171916;
   color: #f0eee7;
 }
@@ -134,7 +115,7 @@
   background: #c8c7c1;
   color: #666861;
   cursor: not-allowed;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: .1em;
   text-transform: uppercase;
 }
@@ -149,36 +130,19 @@
 
 .aura-pilot-options article > span {
   color: #a3a69d;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: .14em;
   text-transform: uppercase;
 }
 
-.aura-pilot-options h3 {
-  margin-top: 62px;
-  color: #f1efe8;
-}
-
-.aura-pilot-options p { color: #a6aaa1; }
 .aura-pilot-options a { margin-top: auto; }
-
-.aura-pilot-options article:last-child a {
-  border: 1px solid #777b70;
-  background: transparent;
-  color: #eeece5;
-}
-
-.aura-pilot-options article:last-child a:hover {
-  border-color: #d9ff43;
-  color: #d9ff43;
-}
 
 .aura-faq {
   display: grid;
   grid-template-columns: minmax(280px, .8fr) minmax(480px, 1.2fr);
-  gap: 10vw;
-  background: #efeee9;
+  gap: 5vw;
+  background: #f2efe7;
 }
 
 .aura-faq .aura-section-heading {
@@ -205,7 +169,7 @@
   padding: 18px 4px;
   color: #242522;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   letter-spacing: .02em;
   list-style: none;
@@ -236,7 +200,7 @@
   max-width: 630px;
   margin: -2px 55px 26px 4px;
   color: #60625c;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -249,17 +213,11 @@
 
 @media (max-width: 720px) {
   .aura-pilot,
-  .aura-faq { padding: 88px 22px; }
-
-  .aura-section-heading {
-    grid-template-columns: 1fr;
-    gap: 25px;
-  }
+  .aura-faq { padding: 64px 20px; }
 
   .aura-section-heading h2,
   .aura-pilot h2,
   .aura-faq .aura-section-heading h2 { font-size: clamp(49px, 15vw, 72px); }
-  .aura-section-heading > span { font-size: 12px; }
   .aura-pilot-options { grid-template-columns: 1fr; }
   .aura-pilot-options article { min-height: 330px; }
   .aura-pilot-options a { min-height: 50px; }

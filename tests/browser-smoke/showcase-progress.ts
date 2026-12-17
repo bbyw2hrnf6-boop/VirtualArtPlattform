@@ -7,8 +7,10 @@ export async function watchShowcaseProgress(page: Page) {
   const recorder = await stage.evaluateHandle(root => {
     const values: number[] = [];
     let visibleProgress = false, completeFrame = false, earlyReveal = false;
+    let firstCamera: string | null = null;
     const observer = new MutationObserver(() => {
       const poster = root.querySelector('.obsidian__poster');
+      if (!poster) firstCamera ??= root.querySelector('.obsidian__scene')?.getAttribute('data-camera-owner') ?? 'missing';
       if (!completeFrame && (!poster || root.querySelector('.obsidian__room-picker, .visitor-controls'))) earlyReveal = true;
       const bar = root.querySelector('[role="progressbar"][aria-label="Loading 3D view"]');
       if (!bar) return;
@@ -31,12 +33,12 @@ export async function watchShowcaseProgress(page: Page) {
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-valuenow'] });
     return () => {
       observer.disconnect();
-      return { values, visibleProgress, completeFrame, earlyReveal };
+      return { values, visibleProgress, completeFrame, earlyReveal, firstCamera };
     };
   });
 
   return async () => {
-    // The automatic Pavilion flight temporarily hides (but mounts) its picker.
+    // The opening flight temporarily hides (but mounts) the room picker.
     await expect(stage.locator('.obsidian__room-picker select')).toBeAttached();
     await expect(stage.locator('.obsidian__poster, [role="progressbar"]')).toHaveCount(0);
     const trace = await recorder.evaluate(stop => stop());
@@ -44,6 +46,6 @@ export async function watchShowcaseProgress(page: Page) {
     expect(trace.values[0]).toBe(0);
     expect(trace.values.at(-1)).toBe(100);
     expect(trace.values).toEqual([...trace.values].sort((a, b) => a - b));
-    expect(trace).toMatchObject({ visibleProgress: true, completeFrame: true, earlyReveal: false });
+    expect(trace).toMatchObject({ visibleProgress: true, completeFrame: true, earlyReveal: false, firstCamera: 'flight' });
   };
 }

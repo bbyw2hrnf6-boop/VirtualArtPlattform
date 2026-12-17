@@ -24,6 +24,8 @@ for (const width of [1440, 390]) {
     await page.goto('/#/showcase/forest-fold-house');
     await expect(page.getByRole('button', { name: 'Enter the house ↗', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Take the flight/ })).toHaveCount(0);
+    await expect(page.locator('.obsidian__status')).toContainText('Explore freely');
+    await expect(page.locator('.obsidian__status')).not.toContainText('flight');
     expect(requests).toEqual([]);
   });
 }

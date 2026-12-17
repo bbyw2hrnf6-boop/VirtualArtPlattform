@@ -1,70 +1,60 @@
-.object-thumbnail--snake-plant i {
-  width: 16px;
-  height: 18px;
-  border-radius: 4px 4px 8px 8px;
-  background: #a49b88;
-}
-
-.object-thumbnail--snake-plant i::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 15px;
-  width: 31px;
-  height: 32px;
-  transform: translateX(-50%);
-  background: repeating-linear-gradient(76deg, transparent 0 5px, #587b4c 6px 9px, transparent 10px 13px);
-  clip-path: polygon(0 100%, 10% 9%, 27% 100%, 45% 0, 55% 100%, 80% 13%, 100% 100%);
-}
-
-.object-thumbnail--leather-bench i {
-  bottom: 15px;
-  width: 39px;
-  height: 11px;
-  border-radius: 4px;
-  background: #75563f;
-  box-shadow: -13px 13px 0 -10px #2f302e, 13px 13px 0 -10px #2f302e;
-}
-
-.object-thumbnail--wood-stool i {
-  bottom: 11px;
-  width: 24px;
-  height: 8px;
-  border-radius: 50%;
-  background: #9b6f42;
-  box-shadow: -7px 17px 0 -10px #6a482d, 7px 17px 0 -10px #6a482d;
-}
-
-.object-thumbnail--rope-barrier i {
-  bottom: 9px;
-  width: 5px;
-  height: 31px;
-  background: #aa8a58;
-  box-shadow: 30px 0 0 #aa8a58;
-}
-
-.object-thumbnail--rope-barrier i::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 8px;
-  width: 31px;
-  height: 13px;
-  border-bottom: 4px solid #6c2e28;
-  border-radius: 0 0 50% 50%;
-}
-
 /* Studio catalogue: distinct silhouettes and full, readable finish names. */
 .catalog-control{width:100%;min-height:44px;margin:0 0 12px;padding:10px;background:#242620;color:#efeee7;border:1px solid #55584f;border-radius:0;font:inherit;font-size:12px}
 .catalog-control::placeholder{color:#b5b7ab}
-.studio .swatch-current{grid-column:1/-1;margin:0 0 6px}
-.studio .swatches{grid-template-columns:repeat(3,minmax(0,1fr))}
-.studio .swatches button span{white-space:normal;overflow:visible;font-size:12px;line-height:1.35}
+.studio .tool-panel{
+  --muted:#b7b9af;
+  --line:#42443b;
+  --choice:#23241f;
+  --mark:var(--acid);
+  --selected:#303426;
+}
+.studio .tool-panel summary{color:inherit;align-items:center;letter-spacing:.1em}
+.studio .tool-panel summary span::before{content:'+';font-size:18px;line-height:1}
+.studio .tool-panel details[open] summary span::before{content:'−';color:var(--mark)}
+.studio .tool-panel :is(.placement label,.wall-picker__grid button,.placement-actions button){text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+.studio .placement label{grid-template-columns:85px minmax(0,1fr);gap:8px}
+.studio .placement :is(input,textarea,select){min-width:0;min-height:44px}
+.studio .tool-panel .wall-picker button::after{display:none}
+.studio .wall-picker__intro strong,.studio .wall-picker__count{font-size:12px}
+.studio .swatch-current{grid-column:1/-1;margin:0}
+.studio .swatches{grid-template-columns:repeat(auto-fit,minmax(min(103px,100%),1fr));gap:8px}
+.studio .swatches button{padding:5px;border-color:var(--line);background:var(--choice);color:inherit;text-transform:none;text-align:left;align-content:start}
+.studio .swatches button span{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.35;padding:0 3px 2px}
+.studio .swatches i{position:relative;height:auto;aspect-ratio:7/4;border:0;margin-bottom:7px}
+.studio .swatches .active i::after{content:'✓';position:absolute;top:4px;right:4px;width:20px;line-height:20px;background:#1a1b18;color:#fff;text-align:center;border-radius:50%;font-size:14px}
 .material-done{display:none}
-.studio .object-grid button[aria-pressed=true]{border-color:#a6ac94}
-.studio .object-grid small{font-size:12px}
+.studio .tool-panel :is(.object-grid,.decor-list,.swatches) button[aria-pressed=true]{border-color:var(--mark);background:var(--selected)}
+.studio .object-grid strong{font-size:14px;color:inherit}
+.studio .tool-panel :is(.object-grid small,.object-limit,.upload small,.object-help,.tool-label,.placement label,.range-caption){font-size:12px;color:var(--muted)}
+.studio .tool-panel .remove{font-size:12px;color:#edaf96;min-height:44px}
+.studio-title,.studio-title input{min-width:0;font-size:12px;text-overflow:ellipsis}
+.studio-title input{min-height:44px;border-bottom:1px solid #44463d}
+.studio .history-controls button{width:44px;height:44px}
+.studio .studio-actions>button{min-height:44px}
+@media(hover:hover){
+  .studio .tool-panel :is(.swatches,.object-grid,.decor-list,.artwork-list) button:enabled:hover,.studio .tool-panel button.catalog-control:enabled:hover{border-color:var(--mark);cursor:pointer}
+  .studio .tool-panel summary:hover{background:var(--choice)}
+}
 .studio .ai-undo{min-height:44px;margin-right:12px;font-size:12px}
 .studio .ai-result-close{min-width:44px;min-height:44px;right:0;top:0}
-.object-thumbnail--lounge-chair i{width:31px;height:26px;border-radius:8px 8px 3px 3px;background:linear-gradient(#c9bca5 60%,#968775 62% 83%,#45392b 85%)}
-.object-thumbnail--stone-table i{width:38px;height:9px;bottom:21px;border-radius:4px;background:#bfaf95;box-shadow:0 10px 0 -1px #8f816d}
-.object-thumbnail--light-column i{width:15px;height:36px;border-radius:4px;background:repeating-linear-gradient(90deg,#a79065 0 1px,#eed6a3 2px 5px)}
+
+/* Studio object renders. Match by ID so search filtering preserves the model. */
+.object-thumbnail {
+  display:block;
+  width:52px;
+  aspect-ratio:1;
+  background:#9f998d url("../assets/studio-objects.webp") no-repeat calc(var(--tile) * 100% / 12) center / 1300% 100%;
+}
+.object-thumbnail--olive{--tile:0}
+.object-thumbnail--snake-plant{--tile:1}
+.object-thumbnail--arc-lamp{--tile:2}
+.object-thumbnail--pedestal{--tile:3}
+.object-thumbnail--leather-bench{--tile:4}
+.object-thumbnail--stone-sculpture{--tile:5}
+.object-thumbnail--monstera{--tile:6}
+.object-thumbnail--floor-vase{--tile:7}
+.object-thumbnail--wood-stool{--tile:8}
+.object-thumbnail--rope-barrier{--tile:9}
+.object-thumbnail--lounge-chair{--tile:10}
+.object-thumbnail--stone-table{--tile:11}
+.object-thumbnail--light-column{--tile:12}

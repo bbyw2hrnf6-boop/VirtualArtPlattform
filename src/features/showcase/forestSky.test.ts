@@ -44,8 +44,12 @@ describe('Forest static sky', () => {
 
   it('is deterministic and disposes both texture resources', () => {
     const a = createForestSky(), b = createForestSky();
-    expect(a.day.image.data).toEqual(b.day.image.data);
-    expect(a.night.image.data).toEqual(b.night.image.data);
+    // Check every half-float without building a recursive matcher for 262,144 entries.
+    for (const key of ['day', 'night'] as const) {
+      const first = a[key].image.data!, second = b[key].image.data!;
+      expect(first.length).toBe(second.length);
+      expect(first.every((value, i) => value === second[i])).toBe(true);
+    }
     expect(a.day).not.toBe(b.day);
     const dayDisposed = vi.fn(), nightDisposed = vi.fn();
     a.day.addEventListener('dispose', dayDisposed); a.night.addEventListener('dispose', nightDisposed);

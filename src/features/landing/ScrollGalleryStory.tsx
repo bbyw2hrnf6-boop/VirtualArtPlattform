@@ -11,6 +11,7 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
   const sectionRef = useRef<HTMLElement>(null);
   const chapters = useRef<Array<HTMLElement | null>>([]);
   const seek = useRef<((progress: number) => void) | null>(null);
+  const wake = useRef<(() => void) | null>(null);
   const presentation = useRef<GalleryPresentation>(storyPresentation(0));
   const [arrival, setArrival] = useState<'loading' | 'ready' | 'error'>('loading');
   const playing = useRef(false);
@@ -35,6 +36,7 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
   const [exploring, setExploring] = useState(false);
   const [focus, setFocus] = useState<ArtworkFocusInfo | null>(null);
   const stopFilm = () => { playing.current = false; setPlaying(false); };
+  useEffect(() => { wake.current?.(); }, [exploring, isPlaying]);
   const goTo = (progress: number) => {
     stopFilm(); explore.current = false; setExploring(false);
     const section = sectionRef.current;
@@ -46,15 +48,16 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
   };
   useEffect(() => {
     const stop = (event: Event) => {
+      if (!playing.current) return;
       // A pause tap/Space activation must reach the button with its current state.
       if (event.target instanceof Element && event.target.closest('.sgs__play') &&
-        (event.type === 'touchstart' || (event instanceof KeyboardEvent && [' ', 'Enter'].includes(event.key)))) return;
+        (event.type === 'pointerdown' || (event instanceof KeyboardEvent && [' ', 'Enter'].includes(event.key)))) return;
       playing.current = false; setPlaying(false);
     };
     window.addEventListener('wheel', stop, { passive: true });
-    window.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('pointerdown', stop, { passive: true });
     window.addEventListener('keydown', stop);
-    return () => { window.removeEventListener('wheel', stop); window.removeEventListener('touchstart', stop); window.removeEventListener('keydown', stop); };
+    return () => { window.removeEventListener('wheel', stop); window.removeEventListener('pointerdown', stop); window.removeEventListener('keydown', stop); };
   }, []);
   useEffect(() => {
     const section = sectionRef.current;
@@ -105,28 +108,42 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
       if (playing.current && target === 1) { playing.current = false; setPlaying(false); }
       last = now;
       publish();
+      if (playing.current || progress !== target) frame = requestAnimationFrame(update);
+    };
+    // Let the scroll director sleep once the camera settles, including on the
+    // static reduced-motion frame. GalleryScene still owns interactive Walk.
+    const resume = (event?: Event) => {
+      if (playing.current && (!visible || document.hidden || motion.matches)) stopFilm();
+      if (frame || !visible || document.hidden || (motion.matches && event?.type === 'scroll')) return;
+      // Preserve the first scroll frame without integrating the idle interval.
+      last = Math.max(last, performance.now() - 1000 / 60);
       frame = requestAnimationFrame(update);
     };
+    wake.current = resume;
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      if (visible && !frame) { last = performance.now(); frame = requestAnimationFrame(update); }
+      resume();
     });
-    const resume = () => { last = performance.now(); if (!frame) frame = requestAnimationFrame(update); };
     observer.observe(section);
+    window.addEventListener('scroll', resume, { passive: true });
+    window.addEventListener('resize', resume);
     document.addEventListener('visibilitychange', resume);
     motion.addEventListener('change', resume);
     frame = requestAnimationFrame(update);
     return () => {
-      seek.current = null;
+      seek.current = wake.current = null;
       cancelAnimationFrame(frame); observer.disconnect();
+      window.removeEventListener('scroll', resume);
+      window.removeEventListener('resize', resume);
       document.removeEventListener('visibilitychange', resume); motion.removeEventListener('change', resume);
     };
   }, []);
   return (
     <section className="sgs" data-arrival={arrival} data-shot={shot + 1} ref={sectionRef} aria-label="From your collection to your own Space">
       <div className="sgs__sticky">
-        <div className="sgs__room"><GalleryScene draft={draft} visitor presentation={presentation} onArrivalChange={setArrival} onArtworkFocus={setFocus} /></div>
-        <StoryPosterImage className="sgs__poster" />
+        <div className="sgs__room"><GalleryScene draft={draft} visitor presentation={presentation} onArrivalChange={setArrival} onArtworkFocus={setFocus} />
+          <StoryPosterImage className="sgs__poster" />
+        </div>
         <div className="sgs__masthead"><p>Immersive 3D presentation platform</p><button className="sgs__play" disabled={arrival !== 'ready' || !finishesReady} aria-pressed={isPlaying} onClick={() => {
           if (isPlaying) stopFilm(); else { if (Number(sectionRef.current?.style.getPropertyValue('--story-progress')) > .97) goTo(0); manualStage.current = null; demonstratedStage.current = -2; playStart.current = performance.now() - presentation.current.progress * STORY_DURATION_MS; explore.current = false; setExploring(false); playing.current = true; setPlaying(true); }
         }}>{isPlaying ? 'Pause film' : 'Play the film · 20 sec'} <span aria-hidden="true">{isPlaying ? 'Ⅱ' : '▷'}</span></button></div>

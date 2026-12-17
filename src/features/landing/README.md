@@ -22,7 +22,8 @@ Keep the language consistent with [`PRODUCT_BRAND`](../../config/brand.ts): **LI
 - A first-time visitor can distinguish **create**, **explore published work** and **enter a bespoke example**, and can reach each action from the page.
 - The three Studio templates and three bespoke showcases stay distinct in copy, links and imagery. A showcase must not promise Studio editing or Firebase publication.
 - Copy does not turn a local save into a live publication, an Explore request into guaranteed placement, or a future paid feature into a current offer.
-- The Studio story keeps a readable poster and a working Create action while WebGL loads, fails or is deferred by Data Saver. The three-world film loads media only after an explicit Play action; its cards remain usable without playback. Reduced motion keeps useful still content and direct actions.
+- The Studio story keeps a readable poster and a working Create action while WebGL loads, fails or is deferred by Data Saver. The opening view is a scale model of the White Cube, with the floor already in place and the walls rising to the construction lines. Use the actual scene capture for the responsive preparation posters. Its scroll animation pauses when the camera settles and resumes for user input, viewport changes and playback.
+- The header and showcase invitation open the same three-world film. Video and sound load only on request. With reduced motion, both actions take visitors straight to the showcase cards. The cards also work while the player loads.
 - Keyboard access, visible focus, readable mobile layouts and 44 px touch targets remain available. Review desktop and 390 × 844 layouts after visual changes.
 
 ## Where to work and verify
