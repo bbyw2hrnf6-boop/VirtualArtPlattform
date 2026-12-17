@@ -90,10 +90,17 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       expect(models).toHaveLength(0);
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
       const checkProgress = await watchShowcaseProgress(page);
+      // Interrupt one real geometry or texture request. The same click must
+      // still reach 100% and the flight, without repeating the manifest.
+      const part = mobile ? 'mobile-v7-0.bin' : 'woodland-v9.bin';
+      let requests = 0;
+      await page.route('**/desktop-v6/' + part, route =>
+        ++requests === 1 ? route.abort('connectionreset') : route.continue());
       await page.getByRole('button',{name:'Enter the house'}).click();
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
       await expect(scene).toHaveAttribute('data-ready','true',{timeout:90_000});
       await checkProgress();
+      expect(requests).toBe(2);
       await expect(page.getByRole('button',{name:'Pause flight',exact:true})).toBeVisible();
       await page.getByRole('button',{name:'Exit flight',exact:true}).click();
       await expect(page.getByLabel('House room')).toBeVisible();

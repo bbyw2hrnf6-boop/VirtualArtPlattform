@@ -2,6 +2,86 @@ import { LoadingManager } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+// Forest uses versioned files. Recover each one independently so a single
+// interrupted connection cannot discard the other transfers or their decodes.
+function downloadPart(url: string, signal: AbortSignal): Promise<string>;
+function downloadPart(url: string, signal: AbortSignal, length: number, credit: (bytes: number) => void): Promise<ArrayBuffer>;
+async function downloadPart(url: string, signal: AbortSignal, length = 0, credit?: (bytes: number) => void) {
+  const data = new Uint8Array(length);
+  let offset = 0, counted = 0, resume = false;
+  for (let attempt = 0; ; attempt++) {
+    if (signal.aborted) throw signal.reason;
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    signal.addEventListener('abort', cancel);
+    // Reset on received bytes. Slow connections have no overall time limit.
+    const watch = () => setTimeout(cancel, 25_000);
+    let timer = watch();
+    const range: boolean = resume && offset > 0 && offset < length;
+    let transient = true;
+    try {
+      const response: Response = await fetch(url, {
+        signal: request.signal,
+        cache: attempt ? 'reload' : 'default',
+        headers: range ? { Range: `bytes=${offset}-` } : undefined,
+      });
+      clearTimeout(timer);
+      timer = watch();
+      resume = false;
+      if (!response.ok) {
+        transient = response.status >= 500 || response.status === 408 || (range && response.status === 416);
+        throw new Error(`Showcase download failed (${response.status})`);
+      }
+      const encoded = response.headers.has('Content-Encoding');
+      if (response.status === 206) {
+        if (!range || encoded || response.headers.get('Content-Range') !== `bytes ${offset}-${length - 1}/${length}`)
+          throw new Error('Invalid showcase range');
+      } else {
+        // A CDN can ignore Range and return the full file.
+        offset = 0;
+      }
+      resume = !encoded && response.headers.get('Accept-Ranges') === 'bytes';
+      const decoder = length ? null : new TextDecoder('utf-8', { fatal: true });
+      let manifest = '';
+      const reader = response.body?.getReader();
+      if (reader) {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          clearTimeout(timer);
+          timer = watch();
+          if (decoder) {
+            manifest += decoder.decode(value, { stream: true });
+            continue;
+          }
+          data.set(value, offset);
+          offset += value.length;
+          if (offset > counted) {
+            credit?.(offset - counted);
+            counted = offset;
+          }
+        }
+      }
+      if (decoder) {
+        manifest += decoder.decode();
+        // Validate inside the retry boundary, even if a truncated response
+        // stops at the closing brace of an inner object.
+        JSON.parse(manifest);
+        return manifest;
+      }
+      if (offset !== length) throw new Error('Truncated showcase resource');
+      return data.buffer;
+    } catch (error) {
+      cancel();
+      if (signal.aborted || !transient || attempt >= 2) throw error;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    }
+    await new Promise(resolve => setTimeout(resolve, attempt ? 750 : 200));
+  }
+}
+
 // Only the GLB and the external, non-virtual buffers of a glTF count as
 // transfer. Geometry and texture decoding can run as each buffer arrives.
 export async function loadShowcaseModel(root: string, file: string, signal: AbortSignal, progress: (value: number) => void) {
@@ -11,16 +91,15 @@ export async function loadShowcaseModel(root: string, file: string, signal: Abor
     const value = Math.floor(75 * (total ? loaded / total : 0) + (images ? 11 * decoded / images : 0));
     if (value > last && !signal.aborted) progress(last = Math.min(value, 86));
   }
-  async function download(path: string, length?: number) {
-    const response = await fetch(root + path, { signal });
+  async function downloadGlb() {
+    const response = await fetch(root + file, { signal });
     if (!response.ok) throw new Error('Missing showcase resource');
-    if (!split && !response.headers.get('Content-Encoding')) total = Number(response.headers.get('Content-Length'));
-    let size = length ?? total;
-    if (!response.body || (split && !length)) {
+    if (!response.headers.get('Content-Encoding')) total = Number(response.headers.get('Content-Length'));
+    let size = total;
+    if (!response.body) {
       const buffer = await response.arrayBuffer();
-      if (length && length !== buffer.byteLength) throw new Error('Truncated showcase resource');
-      if (!split) total = buffer.byteLength;
-      if (!split || length) { loaded += buffer.byteLength; report(); }
+      total = loaded = buffer.byteLength;
+      report();
       return buffer;
     }
     const reader = response.body.getReader();
@@ -64,11 +143,15 @@ export async function loadShowcaseModel(root: string, file: string, signal: Abor
       for (const buffer of buffers) if (buffer.uri) total += buffer.byteLength;
       parser.loadBuffer = i => {
         const { uri, byteLength } = buffers[i];
-        return uri ? download(uri, byteLength) : embedded(i);
+        if (!uri) return embedded(i);
+        // GLTFLoader swallows rejected texture bufferViews before its image
+        // manager is notified. Never let a partial house reach the GPU.
+        return downloadPart(root + uri, signal, byteLength, n => { loaded += n; report(); })
+          .catch(error => { failed = true; throw error; });
       };
     }
     return { name: 'LIEUVA_download' };
   });
-  const result = await loader.parseAsync(await download(file), root);
+  const result = await loader.parseAsync(await (split ? downloadPart(root + file, signal) : downloadGlb()), root);
   return { scene: result.scene, animations: result.animations, failed };
 }

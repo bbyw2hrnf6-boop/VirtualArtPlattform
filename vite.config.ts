@@ -35,6 +35,12 @@ export default defineConfig(({ command }) => ({
             test: /node_modules[\\/]three[\\/]/,
             includeDependenciesRecursively: false,
           }, {
+            // Share the lightweight poster UI and room descriptions across
+            // showcases. No additional page chunks on the way into the house.
+            name: 'showcase-pages',
+            test: /src[\\/]features[\\/]showcase[\\/](?:(?:ForestPage|ObsidianPage|FlightControls|ShowcaseActions|ShowcaseStage)\.tsx|(?:showcaseLoad|forestRooms)\.ts|(?:obsidian|sculpture-pavilion)\.json)$/,
+            includeDependenciesRecursively: false,
+          }, {
             // Fetch the three small scene adapters with their common renderer
             // on entry, without pulling the 3D runtime into any poster page.
             name: 'showcase-3d',

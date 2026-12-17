@@ -73,6 +73,11 @@ complete and 100% must paint and remain readable for 100 ms before Walk or
 the opening flight takes over.
 A failed transfer, decode or context offers retry from the poster. Leaving
 cancels the request and disposes textures, geometry and render targets.
+Forest retries a stalled, interrupted or short transfer twice per file, with
+25 seconds of inactivity allowed between chunks. Uncompressed buffers can
+resume at the last byte received when the server supports ranges. A full
+response replaces the partial copy without double-counting progress. An
+exhausted texture download also blocks entry if the parser substitutes null.
 The model's virtual meshopt buffers are excluded from download progress.
 Compressed and chunked GLBs report their decoded byte count from the GLB header.
 
@@ -114,8 +119,8 @@ Revision 9 shares a spatially instanced woodland and building stream across
 both Forest tiers. Near and distant blade contours are fixed at export. The pond can reuse one projected
 capture between moving frames. Stationary views refresh visible reflections.
 Night textures load four at a time and retry individual failed transfers once. The mobile
-material set also serves Data Saver, reported 2G/3G connections and desktops
-reporting at most 4 GiB.
+material set also serves Data Saver, reported 2G/3G connections, known
+downlinks of up to 5 Mbps and desktops reporting at most 4 GiB.
 Both tiers carry a single contact atlas on UV1. Its twenty transforms follow
 the Cycles lighting groups and apply in both daylight and night mode. The
 first three gallery views are offline Cycles renders. For measurements see

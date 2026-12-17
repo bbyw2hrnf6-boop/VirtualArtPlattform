@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createShowcaseQuality } from './showcaseQuality';
+import { createShowcaseQuality, slowHouseConnection } from './showcaseQuality';
+
+it('uses lighter Forest textures only on known slow downlinks', () => {
+  expect([0.75, 3, 5].every(slowHouseConnection)).toBe(true);
+  expect([undefined, 0, NaN, 5.1, 10].some(slowHouseConnection)).toBe(false);
+});
 
 function calibrated(full = true) {
   const policy = createShowcaseQuality();

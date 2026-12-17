@@ -1,3 +1,9 @@
+// A nominal 4G connection can still spend nearly two minutes on the 71 MB
+// Forest payload. Both versions use the same geometry and lighting groups.
+export function slowHouseConnection(downlink?: number) {
+  return downlink !== undefined && downlink > 0 && downlink <= 5;
+}
+
 /** Adapt only on frames already requested by the visitor. Recovery never starts
  * an idle render loop, and a pause cannot count as a run of fast GPU samples. */
 export function createShowcaseQuality(detailed = false) {

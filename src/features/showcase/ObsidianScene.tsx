@@ -15,7 +15,7 @@ import { createShowcaseDirector } from './showcaseDirector';
 import { applyFlight } from './cameraFlight';
 import { ENTRY_FLIGHTS, SHOWCASE_STOPS } from './showcaseFlights';
 import { forestRooms } from './forestRooms';
-import { createShowcaseQuality } from './showcaseQuality';
+import { createShowcaseQuality, slowHouseConnection } from './showcaseQuality';
 import { installForestIrradiance } from './forestIrradiance';
 import { prepareForestWater } from './forestWater';
 import { createForestMirrors } from './forestMirrors';
@@ -93,11 +93,11 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
     const abort = new AbortController();
     // Keep Forest and Obsidian 4K maps off low-memory desktops and
     // honour data saver. Both tiers share the same geometry.
-    const device = navigator as Navigator & {deviceMemory?:number; connection?:{saveData?:boolean;effectiveType?:string}};
+    const device = navigator as Navigator & {deviceMemory?:number; connection?:{saveData?:boolean;effectiveType?:string;downlink?:number}};
     const light = compact || (device.deviceMemory ?? 8) <= 4 || !!device.connection?.saveData || /2g|3g/.test(device.connection?.effectiveType ?? '');
     const separate = Boolean(forestSky);
     const assetRoot = `/assets/showcases/${config.id}/${separate ? 'desktop-v6/' : ''}`;
-    const mobile = config.sculpture ? compact : light;
+    const mobile = config.sculpture ? compact : light || (separate && slowHouseConnection(device.connection?.downlink));
     const filename = separate ? `forest-${mobile ? 'mobile' : 'desktop'}-v9.gltf` : `${config.id}-${mobile ? 'mobile' : 'desktop'}${config.sculpture ? '-v3' : ''}.glb`;
     const probes = detailed ? loadShowcaseProbes(abort.signal, separate) : undefined;
     // Start transfer before building the walking graph and controls.
@@ -627,7 +627,7 @@ export default function ObsidianScene({ controlsRef, startInFlight, onProgress, 
           renderer.render(scene, warmCamera);
         }
         walk.setEnabled(true); schedule();
-      }).catch(error => { if (!disposed && error.name !== 'AbortError') onError(); });
+      }).catch(() => { if (!disposed) onError(); });
     return () => {
       disposed = true; abort.abort(); cancelAnimationFrame(raf); clearTimeout(gpuTimer);
       if (gpuFence) gl.deleteSync(gpuFence);
