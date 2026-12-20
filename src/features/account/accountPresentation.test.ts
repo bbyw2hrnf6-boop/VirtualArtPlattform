@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GalleryRecord } from "../../services/galleryRepository";
+import { hashApplicationUrl } from "../../services/spaceRoutes";
 import accountSource from "./AccountDialog.tsx?raw";
 import creatorSettingsSource from "./CreatorProfileSettings.tsx?raw";
 import accountServiceSource from "../../services/accountService.ts?raw";
@@ -25,6 +26,14 @@ describe("account presentation", () => {
     expect(url).toBe("https://lieuva.com/?accountSection=creator#/account");
     expect(accountSectionFromUrl(url)).toBe("creator");
     expect(accountSectionFromUrl("https://lieuva.com/?accountSection=unknown#/account")).toBe("rooms");
+  });
+
+  it("opens all account data notices from the Hub, a profile or a Space", () => {
+    expect(accountSource).not.toContain('href="#/data"');
+    expect(accountSource.split('href={hashApplicationUrl("/data", window.location.href)}')).toHaveLength(4);
+    for (const path of ["/creator-hub#creator-feed", "/creators", "/creators/lina", "/spaces/room-1"]) {
+      expect(hashApplicationUrl("/data", `https://lieuva.com${path}`)).toBe("https://lieuva.com/#/data");
+    }
   });
 
   it("uses the redesigned section navigation alone on the full account page", () => {

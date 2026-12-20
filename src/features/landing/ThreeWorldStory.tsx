@@ -3,9 +3,13 @@ import { useReducedMotion } from '../showcase/useReducedMotion';
 import { WORLD_STORY_DURATION, worldFrame } from './threeWorldStoryModel';
 import './threeWorldStory.css';
 
-const FILM = '/assets/films/lieuva-three-worlds-20s.mp4';
-const MOBILE_FILM = '/assets/films/lieuva-three-worlds-20s-720.mp4';
-const POSTER = '/assets/films/lieuva-three-worlds-poster.webp?v=3';
+const FILM = '/assets/films/lieuva-three-worlds-20s.mp4?v=4';
+const MOBILE_FILM = '/assets/films/lieuva-three-worlds-20s-720.mp4?v=4';
+const POSTER = '/assets/films/lieuva-three-worlds-poster.webp?v=4';
+function displayCaptions(media: HTMLVideoElement | null, enabled: boolean) {
+  const track = media?.textTracks[0];
+  if (track) track.mode = enabled ? 'showing' : 'hidden';
+}
 const timestamp = (seconds: number) => `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
 
 /** A user-started film. Interactive worlds load only after an Explore link. */
@@ -20,9 +24,11 @@ export default function ThreeWorldStory() {
   const [started, setStarted] = useState(false);
   const [hasFrame, setHasFrame] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [captions, setCaptions] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
+  const [screenNotice, setScreenNotice] = useState('');
   const [time, setTime] = useState(0);
   const { chapter, index } = worldFrame(time / WORLD_STORY_DURATION);
   const finished = time >= WORLD_STORY_DURATION - 0.05;
@@ -74,6 +80,9 @@ export default function ThreeWorldStory() {
       }
       setHasFrame(false);
       setStarted(false);
+      pendingSeek.current = null;
+      setTime(0);
+      setError('');
     };
     motion.addEventListener('change', changed);
     return () => motion.removeEventListener('change', changed);
@@ -85,6 +94,7 @@ export default function ThreeWorldStory() {
     if (!media.paused) { pause(); return; }
     const request = ++playRequest.current;
     setError('');
+    setScreenNotice('');
     setLoading(true);
     setStarted(true);
     pendingSeek.current = finished ? 0 : time;
@@ -128,25 +138,30 @@ export default function ThreeWorldStory() {
       setTime(Math.min(WORLD_STORY_DURATION, media.currentTime));
     }
   };
+  const toggleCaptions = () => {
+    displayCaptions(video.current, !captions);
+    setCaptions(!captions);
+  };
   const toggleSound = () => {
     const next = !muted;
     if (video.current) video.current.muted = next;
     setMuted(next);
   };
   const toggleFullscreen = async () => {
+    setScreenNotice('');
     try {
       if (document.fullscreenElement === frame.current) await document.exitFullscreen();
       else await frame.current?.requestFullscreen();
     } catch {
-      setError('Full screen is unavailable in this browser.');
+      setScreenNotice('Full screen is unavailable in this browser.');
     }
   };
   const playLabel = playing ? 'Pause film' : finished ? 'Replay film' : started ? 'Resume film' : `Play film with sound · ${WORLD_STORY_DURATION} sec`;
-  const status = error || (reduced ? 'Still view · Explore the worlds below' : loading ? 'Loading film…' : '');
+  const status = error || screenNotice || (reduced ? 'Still view · Explore the worlds below' : loading ? 'Loading film…' : '');
 
   return <section id="three-worlds" tabIndex={-1} ref={host} className="world-story" aria-label="Three worlds cinematic story" data-playing={playing} data-motion={reduced ? 'reduced' : 'full'} data-chapter={index}>
     <div className="world-story__stage" ref={frame} data-started={showFrame}>
-      <img className="world-story__poster" src={time > 0 || reduced ? chapter.cover : POSTER} alt={`${time > 0 || reduced ? chapter.name : 'Art spaces'} in LIEUVA`} loading="lazy" />
+      <img className="world-story__poster" src={time > 0 || reduced ? chapter.cover : POSTER} alt={`${chapter.name} in LIEUVA`} loading="lazy" />
       <video
         ref={video}
         className={`world-story__video${showFrame ? ' is-ready' : ''}`}
@@ -174,7 +189,9 @@ export default function ThreeWorldStory() {
           setError('The film is unavailable. You can still explore every world below.');
           video.current.removeAttribute('src');
         }}
-      />
+      >
+        {started && !reduced && <track kind="captions" src="/assets/films/three-worlds-en.vtt" srcLang="en" label="English" default={captions} />}
+      </video>
       <div className="world-story__shade" aria-hidden="true" />
       <div className="world-story__topline">
         <div className="world-story__chapter-name"><span>{chapter.label}</span><small>0{index + 1} / 03</small></div>
@@ -185,10 +202,11 @@ export default function ThreeWorldStory() {
         <button type="button" className="world-story__transport" onClick={() => { void play(); }} aria-label={playing ? 'Pause film' : finished ? 'Replay from controls' : 'Play from controls'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? 'M6 4h4v16H6zm8 0h4v16h-4z' : 'M6 3.5v17l14-8.5z'} fill="currentColor" /></svg></button>
         <span className="world-story__time" aria-hidden="true">{timestamp(time)} / {timestamp(WORLD_STORY_DURATION)}</span>
         <label className="world-story__scrub"><span className="visually-hidden">Film position</span><input type="range" min={0} max={WORLD_STORY_DURATION} step={0.1} value={time} onChange={event => seek(Number(event.target.value))} aria-label="Film position" aria-valuetext={`${timestamp(time)} of ${timestamp(WORLD_STORY_DURATION)}`} style={{ '--film-progress': `${time / WORLD_STORY_DURATION * 100}%` } as CSSProperties} /></label>
+        <button type="button" aria-label="English captions" aria-pressed={captions} onClick={toggleCaptions}>CC</button>
         <button type="button" className="world-story__sound" onClick={toggleSound} aria-label={muted ? 'Unmute film' : 'Mute film'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" /><path d={muted ? 'M17 9l5 6m0-6l-5 6' : 'M17 8c2 2 2 6 0 8m3-11c4 4 4 10 0 14'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></button>
       </div> : null}
       <span className="world-story__status" role="status">{status}</span>
     </div>
-    <p id="world-film-description" className="visually-hidden">A twenty-second film of art, sculpture and architecture with an original instrumental soundtrack. Explore each world below the player.</p>
+    <p id="world-film-description" className="visually-hidden">A twenty-second tour with English narration and original music. Walk through Obsidian, circle the sculptures and cross the glass bridge at Forest Fold House.</p>
   </section>;
 }

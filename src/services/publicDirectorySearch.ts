@@ -5,7 +5,7 @@ function searchable(value: string) {
   return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase()
+    .toLowerCase()
     .trim();
 }
 
@@ -20,8 +20,8 @@ export function searchPublicDirectory(
     spaces: spaces.filter((space) =>
       searchable(`${space.title} ${space.artist}`).includes(needle),
     ),
-    creators: creators.filter((creator) =>
-      searchable(`${creator.displayName} ${creator.handle} ${creator.bio}`).includes(needle),
-    ),
+    creators: creators.filter((creator) => needle.startsWith("@")
+      ? needle.length > 1 && searchable(`@${creator.handle}`).startsWith(needle)
+      : searchable(`${creator.displayName} ${creator.handle} ${creator.bio}`).includes(needle)),
   };
 }

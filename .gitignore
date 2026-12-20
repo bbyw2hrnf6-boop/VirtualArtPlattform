@@ -1,4 +1,6 @@
 node_modules/
+# Finder may leave numbered copies of the installed dependencies.
+/node_modules [0-9]*/
 dist/
 functions/lib/
 functions/generated/app-shell.html

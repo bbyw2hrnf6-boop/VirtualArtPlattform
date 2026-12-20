@@ -167,7 +167,7 @@ export default function ExploreSpacesMenu({ open, onClose, focusSpaceId }: Explo
             >
               <div className="space-menu-card__visual">
                 <SpaceCover space={space} />
-                <span>{space.guestPublication ? "Guest · 7-day exhibition" : space.id === focusSpaceId ? "Just published" : "Live Space"}</span>
+                <span>{space.guestPublication ? "Guest Space" : space.id === focusSpaceId ? "Just published" : "Live Space"}</span>
               </div>
               <p>
                 {space.artist} · {TEMPLATES.find((template) => template.id === space.templateId)?.name ?? "LIEUVA"}
@@ -192,7 +192,7 @@ export default function ExploreSpacesMenu({ open, onClose, focusSpaceId }: Explo
         )}
 
         <footer className="space-menu__footer">
-          <p>Eligible guest Spaces can appear here for up to 7 days after review. Publish yours without a profile.</p>
+          <p>You can publish without a profile. Approved guest listings in Explore end 7 days after first publication.</p>
           <a href="/creators">Find Creators <span>→</span></a>
         </footer>
       </div>

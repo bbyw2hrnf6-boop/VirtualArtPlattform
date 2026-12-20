@@ -48,6 +48,7 @@ Every event has: `name`, ISO `occurredAt`, coarse `environment`, coarse `route`,
 | Event | Meaning | Safe dimensions |
 | --- | --- | --- |
 | `landing_view` | Landing route viewed | source |
+| `landing_product_proof_engaged` | At least 35% of the showcase introduction became visible, once per landing mount. Visibility is assumed on browsers without IntersectionObserver. This does not establish film playback. | source |
 | `create_started` | Template picker/create flow entered | source |
 | `template_selected` | Template chosen | template |
 | `studio_ready` | Builder route ready | template |

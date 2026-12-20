@@ -1,3 +1,7 @@
+# Previous Cycles edit
+
+The homepage now uses the [WebGL edit](webgl/README.md). The following recipe documents the earlier film, including the score still used in the current edit.
+
 # LIEUVA — Three worlds homepage film
 
 An original 20-second motion montage, authored for LIEUVA from its actual retained Cycles renders. It presents **Art spaces (0–7 seconds)**, **Sculpture Pavilion (7–13)** and **Forest Fold House (13–20)**. The closing LIEUVA wordmark is part of the house chapter. There is no narration.

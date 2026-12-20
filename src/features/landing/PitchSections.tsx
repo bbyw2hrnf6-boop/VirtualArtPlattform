@@ -1,58 +1,33 @@
+import { useEffect } from 'react';
 import './pitchSections.css';
 
 const FAQS = [
-  ['Do I need Blender or 3D software?', 'No. LIEUVA Studio creates each template Space directly in the browser. Choose a room, arrange your work, preview the visit, and publish from one workflow.'],
-  ['Can I publish without signing up?', 'Yes. Publish a public guest Space without a Creator profile. Request up to 7 days in Explore; placement starts only if approved. The direct link remains live during the 365-day hosting preview.'],
-  ['How do I keep control of a guest Space?', 'Guest control belongs to this browser’s anonymous session. Create and verify a new account here before signing out or clearing site data. Signing into an existing account does not transfer guest Spaces. Updates need a verified account and do not restart the 7-day Explore window.'],
-  ['How does private access work?', 'The Owner invites verified accounts as Viewers or Editors. Viewers can enter private Spaces; Editors can update content under the same share URL. Only the Owner manages access and deletion. Permanent hosting and billing are not active.'],
-  ['Where are work files stored?', 'Published images and covers use Firebase Storage. Space data and access roles use Firestore. Only upload work you have the right to share.'],
-  ['Which devices are supported?', 'Visitors can enter on modern desktop and mobile browsers. LIEUVA Studio works on mobile through a resizable tool sheet; desktop remains the most precise arrangement surface.']
+  ['Do I need 3D software?', 'No. Pick one of three Studio rooms, upload your images and place them on the walls. You can preview the walk before publishing. A draft stays on your device.'],
+  ['Can I publish without an account?', 'Yes. Guests can publish a public Space. During early access, the hosting preview lasts 365 days. You can also request a spot in Explore. If approved, a guest listing ends seven days after first publication.'],
+  ['How do I keep control of a guest Space?', 'Create and verify a new account in the same browser before signing out or clearing site data. Signing in to an existing account won’t transfer guest Spaces. Updates require a verified account and won’t restart the Explore window.'],
+  ['Can I keep a show private?', 'With a verified account, choose public, unlisted or private access. Invite verified Viewers or Editors to private Spaces. Editors can update the show at the same link. Only the owner manages access and deletion.'],
+  ['Can visitors use a phone?', 'Yes. Visitors can enter on modern mobile and desktop browsers. You can arrange work on either, with more precise control on a larger screen.'],
+  ['Where are my files stored?', 'Published images and covers use Firebase Storage. Space data and access roles use Firestore. Only upload work you have the right to share. Permanent hosting and billing are not active.'],
 ] as const;
 
 export function PitchSections() {
+  useEffect(() => {
+    if (location.hash === '#pilot-faq') document.getElementById('pilot-faq')?.scrollIntoView({ behavior: 'instant' });
+  }, []);
   return (
-    <div className="aura-pitch">
-      <section className="aura-pilot" aria-labelledby="aura-pilot-title">
-        <div>
-          <p>Current access</p>
-          <h2 id="aura-pilot-title">Start simply.<br /><em>Grow when ready.</em></h2>
-        </div>
-        <div className="aura-pilot-options">
-          <article>
-            <span>Guest publishing · Explore request</span>
-            <h3>Your work. Out in the world.</h3>
-            <p>Publish without signup or a profile. Request a reviewed Explore placement for up to 7 days; the share link remains live during the hosting preview.</p>
-            <a href="#/create">Create as a guest <b>↗</b></a>
-          </article>
-          <article>
-            <span>Publishing access · Available now</span>
-            <h3>Control who enters</h3>
-            <p>Use a verified email or Google account to publish public, unlisted, or private Spaces, update live Spaces, and invite Viewers or Editors.</p>
-            <a href="#/create">Open Studio <b>→</b></a>
-          </article>
-          <article className="is-coming" aria-disabled="true">
-            <span>Professional plans · In development</span>
-            <h3>Creator &amp; team</h3>
-            <p>Long-term hosting, richer collaboration history, custom domains, analytics, and managed support are prepared for a later paid release.</p>
-            <button disabled>Billing not active</button>
-          </article>
-        </div>
-      </section>
-
-      <section className="aura-faq" id="pilot-faq" aria-labelledby="aura-faq-title">
-        <div className="aura-section-heading">
-          <p>Before you enter</p>
-          <h2 id="aura-faq-title">Good questions.<br /><em>Straight answers.</em></h2>
-        </div>
-        <div className="aura-faq-list">
-          {FAQS.map(([question, answer], index) => (
-            <details key={question} open={index === 0}>
-              <summary><span>{String(index + 1).padStart(2, '0')} · {question}</span><i aria-hidden="true">+</i></summary>
-              <p>{answer}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-    </div>
+    <section className="aura-faq" id="pilot-faq" aria-labelledby="aura-faq-title">
+      <div>
+        <p className="eyebrow">LIEUVA Early Access</p>
+        <h2 id="aura-faq-title">Before you <em>start.</em></h2>
+      </div>
+      <div className="aura-faq-list">
+        {FAQS.map(([question, answer]) => (
+          <details key={question}>
+            <summary>{question}<i aria-hidden="true">+</i></summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }

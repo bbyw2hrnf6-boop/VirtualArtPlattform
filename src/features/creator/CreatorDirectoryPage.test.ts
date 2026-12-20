@@ -50,6 +50,14 @@ describe("public Creator directory contract", () => {
     expect(directorySource).toContain("Try again");
   });
 
+  it("uses the same @handle search as the homepage and returns focus when cleared", () => {
+    expect(directorySource).toContain("searchPublicDirectory(state.spaces.data, state.creators.data, query)");
+    expect(directorySource).toContain("{ spaces: state.spaces.data, creators: state.creators.data }");
+    expect(directorySource).toContain("ref={searchInput}");
+    expect(directorySource).toContain("searchInput.current?.focus()");
+    expect(directorySource.match(/onClick=\{clearSearch\}/g)).toHaveLength(2);
+  });
+
   it("loads dedicated presentation without depending on Hub styles", () => {
     expect(directorySource).toContain('import "./creatorDirectory.css"');
     expect(directorySource).not.toContain('import "./creatorHub.css"');

@@ -95,6 +95,7 @@ import {
   spaceCanonicalUrl,
 } from "./services/spaceRoutes";
 import { useDialogFocus } from "./hooks/useDialogFocus";
+import { accountSectionUrl } from "./features/account/accountPresentation";
 import { AccountButton, AccountPage } from "./features/account/AccountDialog";
 import { CreatorAttributionLink } from "./features/creator/CreatorAttributionLink";
 import {
@@ -275,13 +276,13 @@ function Header({ light = false, choosing = false, onSearch }: { light?: boolean
     <header className={`site-header ${light ? "site-header--light" : ""}`}>
       <Logo dark={light} />
       <nav>
-        <span className="preview-status">{PRODUCT_BRAND.previewLabel}</span>
+        {!onSearch && <span className="preview-status">{PRODUCT_BRAND.previewLabel}</span>}
         {onSearch && <ThreeWorldsButton header />}
         {onSearch && <button className="site-header__search" onClick={onSearch} aria-label="Search public Spaces and Creators" aria-haspopup="dialog">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
           <span>Search</span>
         </button>}
-        <a className="site-header__creators" href="/creator-hub">CREATOR HUB</a>
+        <a className="site-header__creators" href="/creator-hub">Creator Hub</a>
         <button className="site-header__demo" onClick={() => landingNavigate("/demo", "landing_example_entered", "header")}>{PRODUCT_BRAND.secondaryCta}</button>
         <AccountButton light={light} />
         {!choosing && <button className="site-header__create" onClick={() => landingNavigate("/create", "landing_create_cta_clicked", "header")}>
@@ -300,27 +301,22 @@ function BrandHero({ onExplore }: { onExplore: () => void }) {
       <div className="follow-work__intro">
         <p className="eyebrow">Discover LIEUVA</p>
         <h2 id="brand-hero-title">Follow<br />the work.</h2>
-        <p>Enter Spaces. Meet creators. Follow new work and studio notes.</p>
+        <p>Visit a show, meet the artist and follow their next exhibition.</p>
         <div className="follow-work__actions">
           <button className="button button--light" type="button" onClick={onExplore} aria-haspopup="dialog">Explore Spaces <span>↗</span></button>
-          <button className="text-link" onClick={() => landingNavigate("/create", "landing_create_cta_clicked", "hero")}>{PRODUCT_BRAND.primaryCta} ↗</button>
-          <a className="text-link" href="/creator-hub">Creator Hub ↗</a>
+          <a className="text-link" href="/creators">Meet Creators ↗</a>
         </div>
       </div>
       <article className="follow-work__exhibition">
         <a className="follow-work__cover" href="#/demo">
           <img src="./assets/demo/danny-emil-finale-v2.webp" width="1586" height="992" alt="Enter Threshold" loading="lazy" />
-          <span>Reference exhibition</span>
+          <span>Featured exhibition</span>
         </a>
         <div className="follow-work__credit">
           <h3>Threshold</h3>
           <a className="text-link" href="#/demo">Enter Space ↗</a>
           <a className="follow-work__artist" href="https://www.dannyhirscharts.com/" target="_blank" rel="noreferrer">Danny Hirsch Arts · Artist ↗</a>
         </div>
-        <details className="follow-work__note">
-          <summary><span className="follow-work__note-image" aria-hidden="true" /><span><small>Studio notes · LIEUVA</small><strong>Material. Movement. Atmosphere.</strong><u>Read exhibition note <b>↗</b></u></span></summary>
-          <p>Paintings, plaster, marble. Experience the work in context.</p>
-        </details>
       </article>
     </section>
   );
@@ -328,25 +324,34 @@ function BrandHero({ onExplore }: { onExplore: () => void }) {
 
 function GlobalDirectorySearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [spaces, setSpaces] = useState<GalleryRecord[]>([]);
   const [creators, setCreators] = useState<PublicCreatorDirectoryEntry[]>([]);
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "partial" | "error">("idle");
-  const close = useCallback(() => { setQuery(""); if (status === "error") setStatus("idle"); onClose(); }, [onClose, status]);
-  useDialogFocus(dialog, close, undefined, open);
+  const [status, setStatus] = useState<"loading" | "ready" | "partial" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const close = useCallback(() => {
+    setQuery("");
+    setStatus("loading");
+    onClose();
+  }, [onClose]);
+  useDialogFocus(dialog, close, undefined, open, search);
   useEffect(() => {
-    if (!open || status !== "idle") return;
+    if (!open) return;
+    let active = true;
     void Promise.allSettled([galleryRepository.discover(), loadPublicCreatorDirectory()])
       .then(([spaceResult, creatorResult]) => {
-        if (spaceResult.status === "fulfilled") setSpaces(spaceResult.value);
-        if (creatorResult.status === "fulfilled") setCreators(creatorResult.value.creators);
+        if (!active) return;
+        setSpaces(spaceResult.status === "fulfilled" ? spaceResult.value : []);
+        setCreators(creatorResult.status === "fulfilled" ? creatorResult.value.creators : []);
         setStatus(spaceResult.status === "rejected" && creatorResult.status === "rejected"
           ? "error"
           : spaceResult.status === "rejected" || creatorResult.status === "rejected"
             ? "partial"
             : "ready");
       });
-  }, [open, status]);
+    return () => { active = false; };
+  }, [open, attempt]);
   const results = useMemo(() => searchPublicDirectory(spaces, creators, query), [creators, query, spaces]);
   if (!open) return null;
   const searching = query.trim().length > 0;
@@ -356,13 +361,18 @@ function GlobalDirectorySearch({ open, onClose }: { open: boolean; onClose: () =
         <header><div><p className="eyebrow">Public LIEUVA directory</p><h2 id="directory-dialog-title">Find a Space.<br /><em>Meet a Creator.</em></h2></div><button onClick={close} aria-label="Close search">×</button></header>
         <label className="directory-dialog__field">
           <span>Search by title, name or @handle</span>
-          <input autoFocus type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Start typing…" autoComplete="off" />
+          <input ref={search} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Start typing…" autoComplete="off" />
         </label>
-        <p className="directory-dialog__status" role="status">{status === "idle" || status === "loading" ? "Opening public directory…" : status === "error" ? "Directory temporarily unavailable." : status === "partial" ? "Some public results are temporarily unavailable." : searching ? `${results.spaces.length} Spaces · ${results.creators.length} Creators` : "Search all public Spaces and Creator profiles."}</p>
-        {searching && <div className="directory-dialog__results">
-          <section aria-labelledby="directory-creators-title"><h3 id="directory-creators-title">Creators</h3>{results.creators.slice(0, 6).map((creator) => <a key={creator.handle} href={creatorCanonicalUrl(creator.handle, location.href)}><span>{creator.imagePresent ? <img src={creatorImageUrl(creator.handle)} alt="" /> : creator.displayName[0]}</span><div><strong>{creator.displayName}</strong><small>@{creator.handle} · {creator.followerCount ?? 0} followers</small></div><b>→</b></a>)}</section>
-          <section aria-labelledby="directory-spaces-title"><h3 id="directory-spaces-title">Spaces</h3>{results.spaces.slice(0, 6).map((space) => <a key={space.id} href={spaceCanonicalUrl(space.id, location.href)}><span>{space.title[0]}</span><div><strong>{space.title}</strong><small>{space.artist}</small></div><b>→</b></a>)}</section>
-          {!results.spaces.length && !results.creators.length && <p className="directory-dialog__empty">No public result. Try another title, Creator or @handle.</p>}
+        <p className="directory-dialog__status" role="status">{status === "loading" ? "Opening public directory…" : status === "error" ? "Directory temporarily unavailable." : status === "partial" ? "Some public results are temporarily unavailable." : searching ? `${results.spaces.length} Spaces · ${results.creators.length} Creators` : "Search all public Spaces and Creator profiles."}</p>
+        {(status === "error" || status === "partial") && <button className="directory-dialog__retry" onClick={() => {
+          search.current?.focus();
+          setStatus("loading");
+          setAttempt(n => n + 1);
+        }}>Try again</button>}
+        {searching && (status === "ready" || status === "partial") && <div className="directory-dialog__results">
+          <section aria-labelledby="directory-creators-title"><h3 id="directory-creators-title">Creators</h3>{results.creators.map((creator) => <a key={creator.handle} href={creatorCanonicalUrl(creator.handle, location.href)}><span>{creator.imagePresent ? <img src={creatorImageUrl(creator.handle)} alt="" /> : creator.displayName[0]}</span><div><strong>{creator.displayName}</strong><small>@{creator.handle} · {creator.followerCount ?? 0} followers</small></div><b>→</b></a>)}</section>
+          <section aria-labelledby="directory-spaces-title"><h3 id="directory-spaces-title">Spaces</h3>{results.spaces.map((space) => <a key={space.id} href={spaceCanonicalUrl(space.id, location.href)}><span>{space.title[0]}</span><div><strong>{space.title}</strong><small>{space.artist}</small></div><b>→</b></a>)}</section>
+          {status === "ready" && !results.spaces.length && !results.creators.length && <p className="directory-dialog__empty">No public result. Try another title, Creator or @handle.</p>}
         </div>}
       </div>
     </div>
@@ -390,9 +400,10 @@ function LandingProductProof() {
         observer.disconnect();
         record();
       },
-      { threshold: [0.35] },
+      { threshold: 0.35 },
     );
-    observer.observe(section);
+    // The full collection can be more than three screens tall on mobile.
+    observer.observe(section.querySelector(".showcase-collection__intro") ?? section);
     return () => observer.disconnect();
   }, []);
 
@@ -405,11 +416,9 @@ function LandingProductProof() {
 
 function DeferredScrollStory() {
   const [ready, setReady] = useState(false);
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   useEffect(() => {
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    // Honor Data Saver where the browser exposes the Network Information signal.
-    // Browsers without that signal still use reduced-motion/WebGL fallbacks.
-    if (connection?.saveData) return undefined;
+    if (saveData) return;
     const compact = window.matchMedia("(max-width: 900px), (pointer: coarse)").matches;
     const idleWindow = window as Window & {
       requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
@@ -417,7 +426,7 @@ function DeferredScrollStory() {
     };
     const reveal = () => setReady(true);
     if (compact) {
-      // Give mobile navigation and the opening blueprint state the first frame
+      // Give mobile navigation and the exhibition cover the first frame
       // before Three.js parsing and GLB decoding enter the main thread.
       const handle = window.setTimeout(reveal, 900);
       return () => window.clearTimeout(handle);
@@ -428,15 +437,18 @@ function DeferredScrollStory() {
     }
     const handle = window.setTimeout(reveal, 350);
     return () => window.clearTimeout(handle);
-  }, []);
+  }, [saveData]);
+  if (saveData) return <StoryPoster onOpenStudio={openStudioOverview} />;
+  const cover = <StoryPoster pending onOpenStudio={openStudioOverview} />;
   return <div className="story-deferred">
-    {!ready ? <StoryPoster onOpenStudio={openStudioOverview} /> : <Suspense fallback={<StoryPoster onOpenStudio={openStudioOverview} />}><ScrollGalleryStory onOpenStudio={openStudioOverview} /></Suspense>}
+    {ready ? <Suspense fallback={cover}><ScrollGalleryStory onOpenStudio={openStudioOverview} /></Suspense> : cover}
   </div>;
 }
 
 function Landing() {
   const landingQuery = new URLSearchParams(location.search);
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const closeDirectory = useCallback(() => setDirectoryOpen(false), []);
   const [spacesOpen, setSpacesOpen] = useState(
     () => landingQuery.get("explore") === "spaces",
   );
@@ -449,7 +461,7 @@ function Landing() {
     <main className="landing">
       <Header onSearch={() => setDirectoryOpen(true)} />
       <DeferredScrollStory />
-      <GlobalDirectorySearch open={directoryOpen} onClose={() => setDirectoryOpen(false)} />
+      <GlobalDirectorySearch open={directoryOpen} onClose={closeDirectory} />
       <Suspense fallback={null}>
         <ExploreSpacesMenu
           open={spacesOpen}
@@ -461,12 +473,7 @@ function Landing() {
       <BrandHero onExplore={openSpaces} />
       <PitchSections />
       <section className="closing">
-        <p className="eyebrow">Your next Project starts here</p>
-        <h2>
-          Give your work
-          <br />
-          <em>a place.</em>
-        </h2>
+        <h2>What would you <em>show?</em></h2>
         <button
           className="button button--dark"
           onClick={() => landingNavigate("/create", "landing_create_cta_clicked", "closing")}
@@ -484,6 +491,7 @@ function Footer() {
     <footer>
       <Logo />
       <nav aria-label="Product information">
+        <a href="/creator-hub">Creator Hub</a>
         <a href="#/data">Data &amp; rights</a>
         <a href="./licenses/FONT-LICENSES.txt">Font licenses</a>
         <a href="#pilot-faq">FAQ</a>
@@ -631,7 +639,7 @@ function MvpDataNotice() {
         <div className="info-actions">
           <button
             className="button button--dark"
-            onClick={() => navigate("/account")}
+            onClick={() => location.assign(accountSectionUrl("data", location.href))}
           >
             Open account data controls
           </button>
@@ -3219,6 +3227,7 @@ function PublishedGallery({ id }: { id: string }) {
   const [viewMode, setViewMode] = useState<ViewMode>("walk");
   const [artworkFocus, setArtworkFocus] = useState<ArtworkFocus | null>(null);
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const closeDirectory = useCallback(() => setDirectoryOpen(false), []);
   const [directoryFocus, setDirectoryFocus] = useState<{
     id: string;
     token: number;
@@ -3493,7 +3502,7 @@ function PublishedGallery({ id }: { id: string }) {
             setViewMode("walk");
             setDirectoryFocus({ id: artworkId, token: Date.now() });
           }}
-          onClose={() => setDirectoryOpen(false)}
+          onClose={closeDirectory}
         />
       )}
     </main>
@@ -3612,7 +3621,7 @@ export default function App() {
           key={routeKey}
           fallback={
             route.page === "home" ? (
-              <StoryPoster onOpenStudio={openStudioOverview} />
+              <StoryPoster pending onOpenStudio={openStudioOverview} />
             ) : route.page === "demo" ? (
               <SpaceLoading
                 title="Threshold"

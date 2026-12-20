@@ -72,11 +72,13 @@ test('quiet preparation and reversible chapters', async ({ page }, testInfo) => 
   });
   expect(stationaryFrames.before).toBeTruthy();
   expect(stationaryFrames.after).toBe(stationaryFrames.before);
-  await expect(story.locator('.sgs__poster')).toHaveCSS('opacity', '0', { timeout: 30_000 });
+  await expect(story.locator('.sgs__poster')).toHaveCSS('opacity', '1', { timeout: 30_000 });
   await page.screenshot({ path: testInfo.outputPath('story-desktop-opening.png') });
   await page.getByRole('button', { name: 'Chapter 3: Your atmosphere', exact: true }).click();
   await expect(story).toHaveAttribute('data-chapter', '2');
   await expectStoryFrame(scene, .505);
+  await expect(story.locator('.sgs__poster')).toHaveCSS('opacity', '0');
+  await expect(story.locator('[aria-current=step]')).toHaveText('03');
   await page.getByRole('button', { name: 'Chapter 1: Your space', exact: true }).click();
   await expect(story).toHaveAttribute('data-chapter', '0');
   await expectStoryFrame(scene, .005);
@@ -90,10 +92,10 @@ test('the film can play, pause with the keyboard and continue below the story', 
   const story = page.locator('.sgs');
   await expect(story).toHaveAttribute('data-arrival', 'ready', { timeout: 30_000 });
   await expectStoryFrame(story.locator('.gallery-scene'), 0);
-  await page.getByRole('button', { name: 'Play the film · 20 sec' }).click();
-  await expect(page.getByRole('button', { name: 'Pause film' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Pause film' }).press('Space');
-  await expect(page.getByRole('button', { name: 'Play the film · 20 sec' })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Studio demo · 20s' }).click();
+  await expect(page.getByRole('button', { name: 'Pause demo' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Pause demo' }).press('Space');
+  await expect(page.getByRole('button', { name: 'Studio demo · 20s' })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Continue below the story', exact: true }).click();
   await expect.poll(() => story.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
 });
@@ -105,8 +107,8 @@ test('the story Studio action opens the template overview', async ({ page }) => 
   await expect(story).toHaveAttribute('data-arrival', 'ready', { timeout: 30_000 });
   await page.getByRole('button', { name: 'Chapter 4: Their experience', exact: true }).click();
   await expect(story).toHaveAttribute('data-chapter', '3');
-  await expect(page.getByRole('button', { name: 'Open in Studio' })).toBeInViewport();
-  await page.getByRole('button', { name: 'Open in Studio' }).click();
+  await expect(story.getByRole('button', { name: 'Create a Space' })).toBeInViewport();
+  await story.getByRole('button', { name: 'Create a Space' }).click();
   await expect(page).toHaveURL(/#\/create$/);
   await expect(page.getByRole('heading', { level: 1, name: /Choose your space/i })).toBeInViewport();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
@@ -122,9 +124,9 @@ test('mobile reduced motion stays composed and offers a functioning Studio actio
   await expect(story).toHaveAttribute('data-motion', 'reduced');
   await expect(story.locator('.gallery-scene')).toHaveAttribute('data-cutaway', 'inactive');
   await expect(story.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Play the film · 20 sec' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Studio demo · 20s' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect(page.getByRole('button', { name: 'Open in Studio' })).toBeInViewport();
+  await expect(story.getByRole('button', { name: 'Create a Space' })).toBeInViewport();
 });
 
 test('browser-reported Data Saver keeps the landing actionable without loading the WebGL story', async ({ page }) => {
@@ -137,7 +139,7 @@ test('browser-reported Data Saver keeps the landing actionable without loading t
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('.story-placeholder')).toBeVisible();
-  const action = page.getByRole('link', { name: 'Open in Studio' });
+  const action = page.getByRole('link', { name: 'Create a Space' });
   await expect(action).toHaveAttribute('href', '#/create');
   await page.waitForTimeout(1_000);
   await expect(page.locator('.sgs')).toHaveCount(0);
@@ -357,7 +359,7 @@ test('mobile materials remain clear of the Studio overview action', async ({ pag
   await expect.poll(() => story.evaluate(el => Number((el as HTMLElement).style.getPropertyValue('--story-progress')))).toBeGreaterThan(.754);
   await expectStoryFrame(story.locator('.gallery-scene'), .755);
   const finishes = await page.locator('.sgs__finish').boundingBox();
-  const studioAction = page.getByRole('button', { name: 'Open in Studio' });
+  const studioAction = story.getByRole('button', { name: 'Create a Space' });
   const action = await studioAction.boundingBox();
   expect(finishes).not.toBeNull(); expect(action).not.toBeNull();
   expect(finishes!.y + finishes!.height).toBeLessThan(action!.y);
@@ -532,7 +534,7 @@ test.describe('touch story', () => {
     await page.getByRole('button',{name:'Show floor finishes'}).tap();
     await page.getByRole('button',{name:'Preview oak floor',exact:true}).tap();
     await expect(scene).toHaveAttribute('data-floor','oak');
-    await expect(page.getByRole('button',{name:'Open in Studio'})).toBeInViewport();
+    await expect(story.getByRole('button',{name:'Create a Space'})).toBeInViewport();
     await expect(page.getByRole('progressbar')).toHaveCount(0);
     await page.getByRole('button',{name:'Look around',exact:true}).tap();
     await expect(story).toHaveAttribute('data-interactive','true');
@@ -636,8 +638,8 @@ test('20-second playback demonstrates floors and walls automatically and settles
   try {
     // The clock is paused: pointer actionability would wait for stability RAFs
     // that cannot advance. Native keyboard activation needs no animation frame.
-    await page.getByRole('button',{name:'Play the film · 20 sec'}).press('Enter');
-    await expect(page.getByRole('button',{name:'Pause film'})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'Studio demo · 20s'}).press('Enter');
+    await expect(page.getByRole('button',{name:'Pause demo'})).toHaveAttribute('aria-pressed','true');
     // Jump over the camera path in one timer turn. The model suite exhaustively
     // covers its 1,729 samples; this browser journey only renders the finish
     // thresholds that the transport must preserve after a long GPU stall.
@@ -657,10 +659,10 @@ test('20-second playback demonstrates floors and walls automatically and settles
       await expect(story).toHaveAttribute('data-shot', String(finish.shot));
       await expect(scene).toHaveAttribute('data-floor', finish.floor);
       await expect(scene).toHaveAttribute('data-wall', finish.wall);
-      await expect(page.getByRole('button',{name:'Pause film'})).toHaveAttribute('aria-pressed','true');
+      await expect(page.getByRole('button',{name:'Pause demo'})).toHaveAttribute('aria-pressed','true');
     }
     await page.clock.fastForward(17);
-    await expect(page.getByRole('button',{name:'Play the film · 20 sec'})).toHaveAttribute('aria-pressed','false');
+    await expect(page.getByRole('button',{name:'Studio demo · 20s'})).toHaveAttribute('aria-pressed','false');
     // React has stopped the transport; resume real time so the persistent scene
     // can consume that final presentation prop and settle its renderer.
     await page.clock.resume();

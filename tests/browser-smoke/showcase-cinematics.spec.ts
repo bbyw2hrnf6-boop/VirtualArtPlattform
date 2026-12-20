@@ -98,6 +98,12 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(story).toHaveAttribute('data-playing','true');
       await expect.poll(()=>video.evaluate((element:HTMLVideoElement)=>element.currentTime)).toBeGreaterThan(0);
       expect(videoRequests.length).toBeGreaterThan(0);
+      const captions=story.getByRole('button',{name:'English captions'});
+      await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.textTracks[0]?.cues?.length)).toBe(9);
+      await captions.click();
+      await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.textTracks[0]?.mode)).toBe('hidden');
+      await captions.click();
+      await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.textTracks[0]?.mode)).toBe('showing');
       await story.getByRole('button',{name:'Mute film',exact:true}).click();
       await expect.poll(()=>video.evaluate((element:HTMLVideoElement)=>element.muted)).toBe(true);
       await story.getByRole('button',{name:'Unmute film',exact:true}).click();
@@ -147,8 +153,6 @@ test('the complete three-world film reaches its final frame and can replay', asy
   await page.setViewportSize({width:1440,height:1000});
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goto('/#/');
-  // The deferred Studio story above grows from a one-screen poster to its
-  // scroll sequence. Let that mount before measuring film-induced scrolling.
   await expect(page.locator('.sgs')).toBeAttached();
   const story=page.getByRole('region',{name:'Three worlds cinematic story'});
   await story.scrollIntoViewIfNeeded();

@@ -38,21 +38,17 @@ roof, approaching the real upper entry, visiting the glass bridge/studio,
 descending the U stair and crossing both ground-floor doorways before the garden
 reveal. It avoids the former cuts through walls and slabs and widens interior FOV.
 
-`landing/ThreeWorldStory.tsx` presents the **20-second Three worlds film**:
-Art spaces 0–7 s (White Cube, Grand Forum and Obsidian), Sculpture Pavilion
-7–13 s, Forest Fold House 13–20 s.
-It is a pre-rendered montage in the visual style of the product-briefing intro,
-with a warm original instrumental soundtrack and three brief English teaser lines.
-It replaces the homepage's WebGL scroll journey. Its art chapter includes views of existing Studio templates and the bespoke
-Obsidian gallery; its showcase card remains labelled Obsidian. It does
-not change the standalone showcases or Studio story.
+The **20-second Three worlds film** in `landing/ThreeWorldStory.tsx` uses nine
+camera moves rendered offline with the current WebGL scenes. The three
+chapters show Obsidian (0–7 s), Sculpture Pavilion (7–13 s) and Forest Fold
+House (13–20 s). Original music accompanies an English voiceover. The
+independent White Cube scroll demo stays interactive and silent.
 
-The header and Beyond Studio buttons start the film with sound on an explicit
-click. The homepage player is an inset film card over a softened frame from the
-film, with a central Play button and compact controls over the image. The former
-chapter shortcut row is removed because the three showcase cards immediately
-below already open the original routes, including when the film is unavailable.
-A native HTML video receives its source only after Play. Desktop uses
+The header and showcase buttons start the film with sound on an explicit
+click. An Obsidian poster, central Play button and compact controls occupy
+one 16:9 frame. English WebVTT captions start enabled and can be toggled.
+The three cards immediately below open the original routes even if the film
+is unavailable. A native HTML video receives its source only after Play. Desktop uses
 1080p and narrow viewports use 720p; both share the exact chapter timing.
 Pause/resume/replay, mute, full screen and a reversible scrubber remain available. Scrolling remains native
 and does not scrub or move with the film. Playback pauses when the section leaves
@@ -62,7 +58,7 @@ Reduced motion keeps a still preview and the showcase cards below, with no film
 source or autoplay. Changing the preference while playing pauses and unloads
 media. The film mounts no Three.js scene and downloads no showcase GLB.
 Sources, shot timing, sound synthesis and encoding instructions live in
-[`blender/showcases/three-world-film`](../../../blender/showcases/three-world-film/).
+[`blender/showcases/three-world-film/webgl`](../../../blender/showcases/three-world-film/webgl/).
 
 ## Loading and quality
 

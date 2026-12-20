@@ -10,7 +10,7 @@ function visitWorlds() {
   const target = film?.dataset.motion === "full" ? film : document.querySelector<HTMLElement>(".showcase-card__media");
   target?.scrollIntoView({ behavior: "instant" });
   target?.focus({ preventScroll: true });
-  film?.querySelector<HTMLButtonElement>("[data-film-play]")?.click();
+  if (target === film) film?.querySelector<HTMLButtonElement>("[data-film-play]")?.click();
 }
 
 export function ThreeWorldsButton({ header = false }: { header?: boolean }) {
@@ -69,13 +69,12 @@ export function ShowcaseCollection() {
   return (
     <section className="showcase-collection" aria-labelledby="showcase-collection-title">
       <header className="showcase-collection__intro">
-        <p className="eyebrow">Beyond the Studio</p>
-        <h2 id="showcase-collection-title">
-          <span>See what’s possible.</span>
-          <em>Art. Objects. Architecture.</em>
+        <p className="eyebrow">Beyond the Studio · Custom spaces</p>
+        <h2 id="showcase-collection-title" tabIndex={-1}>
+          Three worlds. <em>Step inside.</em>
         </h2>
         <div className="showcase-collection__invitation">
-          <p>Enter Obsidian, Sculpture Pavilion and Forest Fold House. Each was made to explore at your own pace.</p>
+          <p>Enter Obsidian, Sculpture Pavilion and Forest Fold House. These custom spaces are separate from the three Studio templates.</p>
           <ThreeWorldsButton />
         </div>
       </header>
@@ -105,15 +104,8 @@ export function ShowcaseCollection() {
       </div>
 
       <aside className="bespoke-projects" id="bespoke-projects" aria-labelledby="bespoke-projects-title">
-        <div className="bespoke-projects__copy">
-          <p className="eyebrow">Custom 3D experiences</p>
-          <h3 id="bespoke-projects-title">From real rooms to digital worlds.</h3>
-          <p>From a room scan, photographs or plans, I recreate galleries, interiors, homes and buildings as custom, walkable 3D experiences. Each project is built individually and available on request.</p>
-        </div>
-        <div className="bespoke-projects__contact">
-          <span className="bespoke-projects__contact-pending">Discuss a bespoke project</span>
-          <small>Contact route coming soon</small>
-        </div>
+        <h3 id="bespoke-projects-title">From real rooms to digital worlds.</h3>
+        <p>From a room scan, photographs or plans, we can build a walkable version of a gallery, home or exhibition space on request.</p>
       </aside>
     </section>
   );

@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>LIEUVA · Original score and voice</title>
+<style>body{margin:28px auto;max-width:1040px;font:18px/1.5 system-ui;color:#faf8f3;background:#181919}h1{font:40px Georgia}button,a{background:#e8f489;color:#161815;border:0;border-radius:22px;padding:12px 20px;font:bold 15px system-ui;margin-right:8px;cursor:pointer}video{max-width:49%;margin-top:24px}#msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}</style>
+<h1>LIEUVA · Sound mix</h1><p id=msg>Preparing playback…</p>
+<button id=mix>Mix and export</button><span id=save></span><br>
+<video id=desktop src="silent-1080.mp4" controls muted playsinline preload="auto"></video>
+<video id=mobile src="silent-720.mp4" controls muted playsinline preload="auto"></video><br>
+<script src="mux.js"></script><script src="score.js"></script>
+<script>
+const $=s=>document.querySelector(s),show=s=>$('#msg').innerText=s
+const context=new OfflineAudioContext(2,960000,48000)
+const settings={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:160000}
+const decode=async s=>context.decodeAudioData(Uint8Array.fromBase64(s).buffer)
+window.addEventListener('unhandledrejection',e=>show(String(e.reason)+' '+(e.reason?.stack||'')))
+;(async()=>{
+ let supports=await AudioEncoder.isConfigSupported(settings)
+ let music=await decode(window.score)
+ window.music=music
+ const info=[]
+ for (const id of ['desktop','mobile']){
+  let v=$('#'+id);if(!v.readyState) await new Promise((ok,fail)=>{v.onloadedmetadata=ok;v.onerror=fail})
+  info.push(v.videoWidth+'×'+v.videoHeight+' at '+v.duration+' s')
+  v.currentTime=id==='desktop'?1.5:18.65
+ }
+ show('AAC encoder '+(supports.supported?'ready':'unavailable')+' · Music '+music.duration.toFixed(3)+' seconds · '+info.join(' · '))
+})()
+</script><script src="voice.js"></script><script src="mix.js"></script>

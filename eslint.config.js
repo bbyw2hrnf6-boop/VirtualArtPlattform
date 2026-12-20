@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'artifacts', '.firebase', 'functions/lib', 'functions/generated'] },
+  { ignores: ['node_modules [0-9]*', 'dist', 'coverage', 'artifacts', '.firebase', 'functions/lib', 'functions/generated'] },
   {
     files: ['scripts/**/*.mjs', 'functions/scripts/**/*.mjs', 'firebase-cli/**/*.mjs', 'blender/**/*.mjs', 'audit/**/*.mjs'],
     languageOptions: {

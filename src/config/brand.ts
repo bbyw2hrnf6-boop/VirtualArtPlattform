@@ -6,8 +6,7 @@ export const PRODUCT_BRAND = {
     "Create, publish and explore immersive 3D spaces for art, design and ideas — directly in your browser.",
   supportingStatement:
     "Create and publish immersive 3D spaces for art, design and ideas—directly in the browser, with no 3D expertise required.",
-  heroCopy:
-    "Create and publish immersive 3D spaces for art, design and ideas—directly in the browser, with no 3D expertise required. Start from a template, arrange your work, and share one link people can explore.",
+  heroCopy: "Build a 3D exhibition directly in your browser. Share one link and let people walk through it.",
   primaryCta: "Create a Space",
   secondaryCta: "Explore the demo",
   previewLabel: "LIEUVA Early Access",

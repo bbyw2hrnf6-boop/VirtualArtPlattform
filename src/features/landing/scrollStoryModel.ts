@@ -1,20 +1,22 @@
+import { PRODUCT_BRAND } from '../../config/brand';
 import type { GalleryPresentation } from '../gallery/GalleryScene';
 export const STORY_CHAPTERS = [
-  { label: 'Your space', title: 'Give your work a place.', body: 'Create a space people can enter. Choose a room, bring your work, and make it yours — directly in your browser.' },
-  { label: 'Your collection', title: 'A collection. In context.', body: 'Upload your images. Place, frame and scale each work until the whole collection feels considered.' },
-  { label: 'Your atmosphere', title: 'Set the feeling.', body: 'Mineral or timber. Soft daylight or a warmer mood. Shape the room around your work.' },
-  { label: 'Their experience', title: 'Made by you. Open to the world.', body: 'Walk through your exhibition. Then publish one link people can explore, wherever they are.' },
+  { label: 'Your space', title: PRODUCT_BRAND.claim, body: PRODUCT_BRAND.heroCopy },
+  { label: 'Your collection', title: 'Hang your work.', body: 'Upload your images, pick a wall and adjust each frame to scale.' },
+  { label: 'Your atmosphere', title: 'Change the mood.', body: 'Try oak underfoot or warm plaster on the walls. See what changes around the same three works.' },
+  { label: 'Their experience', title: 'Open the doors.', body: 'Preview the walk, then publish. Your visitors need just a link and a browser.' },
 ] as const;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 export function storyScrollProgress(scroll: number, top: number, travel: number, reduced = false) {
   return reduced ? 0 : clamp((scroll - top) / Math.max(1, travel));
 }
 export function advanceStoryProgress(current: number, target: number, elapsed: number) {
+  if (elapsed <= 0) return clamp(current);
   const delta = clamp(target) - clamp(current);
-  if (Math.abs(delta) < .0001) return clamp(target);
   // Exponential smoothing is stable for long frames too. Capping elapsed time
   // made chapter changes lag behind native scroll on software/slow renderers.
-  return clamp(current + delta * (1 - Math.exp(-Math.max(0, elapsed) / 125)));
+  const remaining = delta * Math.exp(-elapsed / 85);
+  return Math.abs(remaining) < .0001 ? clamp(target) : clamp(target) - remaining;
 }
 export const STORY_DURATION_MS = 20_000;
 /** Catch up after a long frame without skipping an authored material comparison. */

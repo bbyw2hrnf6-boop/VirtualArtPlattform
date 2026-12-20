@@ -132,11 +132,11 @@ The watercourt, studio and dusk HD WebPs are derived from the December 2026 Fore
 
 `public/assets/showcases/cinematic/` contains four UI-free WebP captures of the shipped Sculpture Pavilion and Forest Fold House scenes, rendered at their incoming film poses for desktop and portrait. They inherit the source/provenance boundaries above; they introduce no third-party media or changed artwork. Their purpose is a matched portal/loading transition, not a substitute for the interactive model.
 
-## Three worlds homepage film · 2026-09-23
+## Three worlds homepage film · 2026-12-20
 
-`public/assets/films/lieuva-three-worlds-20s.mp4` and its 720p delivery encode an original 20-second montage of the existing White Cube, Grand Forum, Obsidian, Sculpture Pavilion and Forest Fold House scenes. The soundtrack is original deterministic synthesis with no external music or audio samples. The film extends the visual treatment of the 18-second product-briefing intro, using retained Blender renders and additional views rendered from the existing Obsidian source. These are rendered scenes, not photographs or a continuous real-time walkthrough.
+`public/assets/films/lieuva-three-worlds-20s.mp4`, the 720p version and their poster use nine camera moves through the existing Obsidian, Sculpture Pavilion and Forest Fold House WebGL scenes. Both H.264/AAC exports run for 600 frames at 30 fps. The original LIEUVA synthesized score is mixed with an English synthetic voice generated using Higgsfield Seed Audio 1.5, Brielle preset. The edit removes the initial breath and places the lines around the scene changes. `three-worlds-en.vtt` supplies the English captions. The voice is subject to the applicable provider terms. No external music, stock footage or additional artwork was introduced.
 
-The retained source schedule, added masters, sound synthesis, reproduction scripts and output checksums are recorded in [the film provenance](blender/showcases/three-world-film/). Existing artwork, material and scene provenance above continues to apply. No new standalone redistribution license is granted.
+The [WebGL recipe and sources](blender/showcases/three-world-film/webgl/) document the current edit. The original [Cycles montage](blender/showcases/three-world-film/) retains the score recipe. Its furnished White Cube poster now opens the Studio story as `public/assets/templates/story/field-studies.webp`. Existing artwork, material and scene provenance continues to apply. No new standalone redistribution license is granted.
 
 ## Studio area-light lookup · 17 December 2026
 

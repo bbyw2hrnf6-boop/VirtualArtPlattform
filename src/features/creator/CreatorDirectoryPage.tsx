@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "../../components/Logo";
 import {
   creatorImageUrl,
@@ -11,6 +11,7 @@ import {
   type GalleryRecord,
 } from "../../services/galleryRepository";
 import { creatorCanonicalUrl, spaceCanonicalUrl } from "../../services/spaceRoutes";
+import { searchPublicDirectory } from "../../services/publicDirectorySearch";
 import { TEMPLATES } from "../gallery/templates";
 import { DEMO_CREATORS } from "./demoCreators";
 import "./creatorDirectory.css";
@@ -29,31 +30,6 @@ const INITIAL_STATE: DirectoryState = {
   creators: { status: "loading", data: [] },
   spaces: { status: "loading", data: [] },
 };
-
-function searchable(value: string) {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase()
-    .trim();
-}
-
-function filterCreatorDirectory(
-  creators: PublicCreatorDirectoryEntry[],
-  spaces: GalleryRecord[],
-  query: string,
-) {
-  const term = searchable(query);
-  if (!term) return { creators, spaces };
-  return {
-    creators: creators.filter((creator) =>
-      searchable(`${creator.displayName} ${creator.handle} ${creator.bio}`).includes(term),
-    ),
-    spaces: spaces.filter((space) =>
-      searchable(`${space.title} ${space.artist}`).includes(term),
-    ),
-  };
-}
 
 function initialsFor(name: string) {
   return name
@@ -111,6 +87,7 @@ function LoadingCards({ label }: { label: string }) {
 export default function CreatorDirectoryPage({ embedded = false }: { embedded?: boolean }) {
   const [state, setState] = useState<DirectoryState>(INITIAL_STATE);
   const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(() => {
@@ -157,11 +134,17 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
     setAttempt((value) => value + 1);
   };
 
-  const results = useMemo(
-    () => filterCreatorDirectory(state.creators.data, state.spaces.data, query),
-    [query, state.creators.data, state.spaces.data],
-  );
+  const clearSearch = () => {
+    setQuery("");
+    searchInput.current?.focus();
+  };
   const isSearching = Boolean(query.trim());
+  const results = useMemo(
+    () => isSearching
+      ? searchPublicDirectory(state.spaces.data, state.creators.data, query)
+      : { spaces: state.spaces.data, creators: state.creators.data },
+    [isSearching, query, state.creators.data, state.spaces.data],
+  );
   const allFailed = state.creators.status === "error" && state.spaces.status === "error";
   const hasError = state.creators.status === "error" || state.spaces.status === "error";
   const allReady = state.creators.status === "ready" && state.spaces.status === "ready";
@@ -202,15 +185,19 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
         <div>
           <input
             id="creator-directory-query"
+            ref={searchInput}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Name, Space, @handle"
             autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             aria-controls="creator-directory-results"
           />
           {query ? (
-            <button type="button" onClick={() => setQuery("")} aria-label="Clear directory search">Clear</button>
+            <button type="button" onClick={clearSearch} aria-label="Clear directory search">Clear</button>
           ) : <span aria-hidden="true">⌕</span>}
         </div>
         <p aria-live="polite">
@@ -233,9 +220,9 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
         ) : noResults ? (
           <section className="creator-directory__empty" role="status">
             <p className="eyebrow">No public match</p>
-            <h2>{isSearching ? "Try a broader search." : "The first public work is on its way."}</h2>
-            <p>{isSearching ? "Search by Creator name, handle, practice or Space title." : "Only public Creator profiles and published public Spaces appear here."}</p>
-            {isSearching ? <button type="button" onClick={() => setQuery("")}>Show the full directory</button> : null}
+            <h2>Try a broader search.</h2>
+            <p>Search by Creator name, handle, practice or Space title.</p>
+            <button type="button" onClick={clearSearch}>Show the full directory</button>
           </section>
         ) : (
           <>

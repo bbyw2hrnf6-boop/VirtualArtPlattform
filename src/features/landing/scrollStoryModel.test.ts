@@ -58,6 +58,7 @@ describe('Product story motion', () => {
   });
   it('follows native scroll in either direction without delaying a wheel burst', () => {
     expect(storyScrollProgress(500, 100, 800)).toBe(.5);
+    expect(advanceStoryProgress(.51, .51001, 0)).toBe(.51);
     let progress = 0;
     for (let i = 0; i < 60; i++) progress = advanceStoryProgress(progress, 1, 16.67);
     expect(progress).toBeGreaterThan(.998);

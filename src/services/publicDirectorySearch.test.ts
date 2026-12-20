@@ -18,6 +18,16 @@ describe("public Space and Creator search", () => {
     expect(searchPublicDirectory(spaces, creators, "studio-north").creators.map(({ handle }) => handle)).toEqual(["studio-north"]);
   });
 
+  it("finds a typed @handle by prefix or full name without matching other profiles' mentions", () => {
+    const profiles = [...creators, { ...creators[1], handle: "other", bio: "With @studio-north" }];
+    for (const query of ["@stu", "  @STUDIO-NORTH  "]) {
+      expect(searchPublicDirectory(spaces, profiles, query).creators).toEqual([creators[0]]);
+    }
+    expect(searchPublicDirectory(spaces, profiles, "@").creators).toEqual([]);
+    expect(searchPublicDirectory(spaces, profiles, "@north").creators).toEqual([]);
+    expect(searchPublicDirectory(spaces, profiles, "spatial").creators).toEqual([creators[1]]);
+  });
+
   it("is case and accent insensitive and keeps Creator results hidden before search", () => {
     expect(searchPublicDirectory(spaces, creators, "uber").spaces.map(({ id }) => id)).toEqual(["s2"]);
     expect(searchPublicDirectory(spaces, creators, "").creators).toEqual([]);

@@ -658,7 +658,7 @@ function AccountDataRights({
         )}
         <small>If a server step fails, the UI reports an incomplete operation and keeps authentication until the deletion can be retried.</small>
       </article>
-      <p className="account-data-rights__policy">This early-access service does not yet state a legal backup-retention period or production controller/contact. Those owner decisions remain open. <a href="#/data">Read the current data and rights notice.</a></p>
+      <p className="account-data-rights__policy">This early-access service does not yet state a legal backup-retention period or production controller/contact. Those owner decisions remain open. <a href={hashApplicationUrl("/data", window.location.href)}>Read the current data and rights notice.</a></p>
     </section>
   );
 }
@@ -962,7 +962,7 @@ export function AccountDialog({
             </div>
             <label className="account-newsletter-consent">
               <input type="checkbox" checked={newsletterOptIn} onChange={(event) => setNewsletterOptIn(event.target.checked)} />
-              <span><strong>Send me the LIEUVA Preview Letter.</strong>One welcome edition now, plus occasional honest product and roadmap updates. Optional. Unsubscribe anytime. <a href="#/data">Data notice</a>.</span>
+              <span><strong>Send me the LIEUVA Preview Letter.</strong>One welcome edition now, plus occasional honest product and roadmap updates. Optional. Unsubscribe anytime. <a href={hashApplicationUrl("/data", window.location.href)}>Data notice</a>.</span>
             </label>
             <button className="account-google" disabled={!service || busy} onClick={() => void run(async () => {
               const next = mode === "create"
@@ -1021,7 +1021,7 @@ export function AccountDialog({
                 setMessage("Password reset email sent.");
               })}>Forgot password?</button>
             )}
-            <p className="account-note">Your local Project stays on this device. Creating a new account here preserves your guest identity; signing into an existing account does not transfer guest Spaces. Verified accounts can manage live Spaces. <a href="#/data">Read the preview data &amp; rights notice.</a></p>
+            <p className="account-note">Your local Project stays on this device. Creating a new account here preserves your guest identity; signing into an existing account does not transfer guest Spaces. Verified accounts can manage live Spaces. <a href={hashApplicationUrl("/data", window.location.href)}>Read the preview data &amp; rights notice.</a></p>
           </>
         )}
         {(message || error) && <p className={error ? "account-message is-error" : "account-message"} role={error ? "alert" : "status"}>{error || message}</p>}

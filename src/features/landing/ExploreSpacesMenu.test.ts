@@ -30,6 +30,12 @@ describe("landing Space discovery contract", () => {
     expect(menuSource).toContain('type="search"');
   });
 
+  it("distinguishes the guest listing window from exhibition hosting", () => {
+    expect(menuSource).toContain("Approved guest listings in Explore end 7 days after first publication.");
+    expect(menuSource).not.toContain("7-day exhibition");
+    expect(menuSource).not.toContain("7 days after review");
+  });
+
   it("keeps the independent showcase collection in the product-proof section", () => {
     expect(appSource).toContain("<ShowcaseCollection />");
     expect(appSource.match(/<ShowcaseCollection/g)).toHaveLength(1);

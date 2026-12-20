@@ -1,4 +1,5 @@
-import { StoryPosterImage } from "./StoryPoster";
+import { StoryOpening, StoryPosterImage } from './StoryPoster';
+import { PRODUCT_BRAND } from '../../config/brand';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { GalleryScene, type GalleryPresentation, type ArtworkFocusInfo } from '../gallery/GalleryScene';
@@ -44,6 +45,7 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
       window.scrollTo({ top: scrollY + section.getBoundingClientRect().top + (progress > 1 ? section.offsetHeight : progress * (section.offsetHeight - innerHeight)), behavior: 'instant' });
       // An explicit chapter selection is immediate; it must not wait for WebGL.
       seek.current?.(progress);
+      if (progress > 1) document.getElementById('showcase-collection-title')?.focus({ preventScroll: true });
     }
   };
   useEffect(() => {
@@ -65,6 +67,11 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0, progress = 0, last = performance.now(), visible = true;
     const publish = () => {
+      if (explore.current && (motion.matches || progress < .95)) {
+        explore.current = false;
+        setExploring(false);
+        setFocus(null);
+      }
       presentation.current = storyPresentation(progress, innerWidth < 700, motion.matches);
       presentation.current.playing = playing;
       presentation.current.interactive = explore.current && !motion.matches && progress >= .95;
@@ -83,6 +90,7 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
       }
       const chapter = motion.matches ? 0 : Math.min(3, Math.floor(progress * 4));
       section.dataset.chapter = String(chapter);
+      section.style.setProperty('--cover', String(motion.matches ? 0 : Math.max(0, 1 - progress * 12)));
       section.dataset.interactive = String(presentation.current.interactive);
       section.dataset.motion = motion.matches ? 'reduced' : 'full';
       section.style.setProperty('--story-progress', String(progress));
@@ -142,23 +150,36 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
     <section className="sgs" data-arrival={arrival} data-shot={shot + 1} ref={sectionRef} aria-label="From your collection to your own Space">
       <div className="sgs__sticky">
         <div className="sgs__room"><GalleryScene draft={draft} visitor presentation={presentation} onArrivalChange={setArrival} onArtworkFocus={setFocus} />
-          <StoryPosterImage className="sgs__poster" />
+          <StoryPosterImage />
         </div>
-        <div className="sgs__masthead"><p>Immersive 3D presentation platform</p><button className="sgs__play" disabled={arrival !== 'ready' || !finishesReady} aria-pressed={isPlaying} onClick={() => {
-          if (isPlaying) stopFilm(); else { if (Number(sectionRef.current?.style.getPropertyValue('--story-progress')) > .97) goTo(0); manualStage.current = null; demonstratedStage.current = -2; playStart.current = performance.now() - presentation.current.progress * STORY_DURATION_MS; explore.current = false; setExploring(false); playing.current = true; setPlaying(true); }
-        }}>{isPlaying ? 'Pause film' : 'Play the film · 20 sec'} <span aria-hidden="true">{isPlaying ? 'Ⅱ' : '▷'}</span></button></div>
         {shot >= 6 && shot < 9 && <aside className="sgs__demo" aria-label="Illustrated Studio steps">
           <small>In the Studio</small><strong>{['Upload artwork', 'Choose a wall', 'Frame & scale'][shot - 6]}</strong>
           <div>{STORY_DRAFT.artworks.map((art, index) => <img key={art.id} src={art.src} alt={art.title} className={index === shot - 6 ? 'is-selected' : ''} />)}</div>
           <span>{['Three works. One collection.', 'Back wall · eye level 1.75 m', 'Thin black frame · no mat'][shot - 6]}</span>
         </aside>}
-        <div className="sgs__chapters" aria-live="off">
-          {STORY_CHAPTERS.map((chapter, index) => <article key={chapter.title} hidden={index !== 0} ref={(element) => { chapters.current[index] = element; }}>
-            <p className="sgs__eyebrow">0{index + 1} / 04 <span>{chapter.label}</span></p>{index === 0 ? <h1>{chapter.title}</h1> : <h2>{chapter.title}</h2>}<p>{chapter.body}</p>
+        <div className="story-copy">
+          {STORY_CHAPTERS.map((chapter, index) => <article key={chapter.title} hidden={index !== 0} ref={element => { chapters.current[index] = element; }}>
+            {index === 0 ? <StoryOpening /> : <>
+              <p className="sgs__eyebrow">0{index + 1} / 04 · {chapter.label}</p>
+              <h2>{chapter.title}</h2><p>{chapter.body}</p>
+            </>}
           </article>)}
+          <div className="story-actions">
+            <button type="button" onClick={onOpenStudio}>{PRODUCT_BRAND.primaryCta} ↗</button>
+            <button className="sgs__play" disabled={arrival !== 'ready' || !finishesReady} aria-pressed={isPlaying} onClick={() => {
+              if (isPlaying) { stopFilm(); return; }
+              if (presentation.current.progress > .97) goTo(0);
+              manualStage.current = null;
+              demonstratedStage.current = -2;
+              playStart.current = performance.now() - presentation.current.progress * STORY_DURATION_MS;
+              explore.current = false;
+              setExploring(false);
+              playing.current = true;
+              setPlaying(true);
+            }}><span aria-hidden="true">{isPlaying ? 'Ⅱ' : '▶'}</span>{isPlaying ? 'Pause demo' : 'Studio demo · 20s'}</button>
+          </div>
         </div>
         <div className="sgs__finish" data-surface={surface} aria-label="Material demonstration">
-          <span>{isPlaying ? 'Auto styling' : 'Scroll to style'} · {surface === 'floor' ? 'Floor' : 'Walls'}</span>
           <div className="sgs__finish-tabs">{(['floor','wall'] as const).map(kind => <button key={kind} aria-label={`Show ${kind} finishes`} aria-pressed={surface === kind} onClick={() => { stopFilm(); setSurface(kind); }}>{kind === 'floor' ? 'Floor' : 'Walls'}</button>)}</div>
           {(['floor', 'wall'] as const).map(kind => <div className="sgs__finish-options" key={kind} hidden={kind !== surface}>
             {STORY_FINISHES[kind].map(([finish, label, asset]) => <button key={finish}
@@ -168,9 +189,16 @@ export function ScrollGalleryStory({ onOpenStudio }: { onOpenStudio: () => void 
             </button>)}
           </div>)}
         </div>
-        <button className="sgs__look" aria-pressed={exploring} onClick={() => { stopFilm(); if (!exploring) goTo(.965); explore.current = !exploring; setExploring(!exploring); }}>{exploring ? "Back to story" : "Look around"}</button>
+        <button className="sgs__look" aria-pressed={exploring} onClick={() => { stopFilm(); if (!exploring) goTo(.965); else setFocus(null); explore.current = !exploring; setExploring(!exploring); }}>{exploring ? "Back to story" : "Look around"}</button>
         {exploring && <p className="sgs__walk-hint">Tap floor to move · Drag to look</p>}
-        <div className="sgs__footer"><nav className="sgs__navigation" aria-label="Space story chapters">{STORY_CHAPTERS.map((chapter, index) => <button key={chapter.label} aria-label={`Chapter ${index + 1}: ${chapter.label}`} onClick={() => goTo(index / 4 + .005)}>0{index + 1}</button>)}<button onClick={() => goTo(1.04)} aria-label="Continue below the story">Skip ↓</button></nav><button type="button" onClick={onOpenStudio}>Open in Studio</button><small>Sample collection · The White Cube</small></div>
+        <div className="sgs__footer">
+          <small>{isPlaying ? 'Studio demo' : 'Scroll to build ↓'} · The White Cube</small>
+          <nav className="sgs__navigation" aria-label="Space story chapters">
+            {STORY_CHAPTERS.map((chapter, index) => <button key={chapter.label} aria-current={Math.floor(shot / 6) === index ? 'step' : undefined}
+              aria-label={`Chapter ${index + 1}: ${chapter.label}`} onClick={() => goTo(index / 4 + .005)}>0{index + 1}</button>)}
+            <button onClick={() => goTo(1.04)} aria-label="Continue below the story">Skip ↓</button>
+          </nav>
+        </div>
         <div className="sgs__timeline" aria-hidden="true"><i /></div>
         {focus && <aside className="sgs__art-info"><button onClick={() => setFocus(null)} aria-label="Close artwork information">×</button><strong>{focus.title}</strong><p>{focus.description}</p></aside>}
       </div>

@@ -80,7 +80,7 @@ test('the showcase collection stays distinct and opens Obsidian from its preview
   await expect(collection.getByText('Showcase coming soon', { exact: true })).toHaveCount(0);
   await expect(collection.getByRole('link', { name: 'Explore Obsidian: Art exhibitions', exact: true })).toHaveAttribute('href', '#/showcase/obsidian');
   await expect(collection.getByRole('link', { name: 'Explore Forest Fold House: Architecture' })).toHaveAttribute('href', '#/showcase/forest-fold-house');
-  await expect(collection.getByText('Contact route coming soon', { exact: true })).toBeVisible();
+  await expect(collection.getByText(/separate from the three Studio templates/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   for (const action of await collection.locator('.showcase-card__action').all()) {

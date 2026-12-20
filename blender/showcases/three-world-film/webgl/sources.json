@@ -1,0 +1,68 @@
+[
+  {
+    "name": "media-0.js",
+    "id": 0,
+    "url": "/assets/showcases/obsidian/obsidian-desktop.glb",
+    "sha256": "a66d042da0d38788c0ce3a16e330b85da7c7a11f2b30693f8026cc4e2f6e8674"
+  },
+  {
+    "name": "media-1.js",
+    "id": 1,
+    "url": "/assets/showcases/sculpture-pavilion/sculpture-pavilion-desktop-v3.glb",
+    "sha256": "046675a3cfa72226b548bd85bd12515cdf6198c48fbe6fe60b7dd8f4373f4f15"
+  },
+  {
+    "name": "media-2.js",
+    "id": 1,
+    "url": "/assets/showcases/sculpture-pavilion/probes-v1.webp",
+    "sha256": "c7144c09ac2ce714f41fc40aecaeae7098f70889eec61cfbb4c118c507143102"
+  },
+  {
+    "name": "media-3.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/probes-v1.webp",
+    "sha256": "56cd9a0b288fe0f923c56cebcf71d0cc98c55b0141f56520f46bb0f5b225b6c2"
+  },
+  {
+    "name": "media-4.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/forest-desktop-v9.gltf",
+    "sha256": "6d224e20b612c3ecad0610529dd2b904f1fcbb56b5ae4457866295af329a8bc3"
+  },
+  {
+    "name": "media-5.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/woodland-v9.bin",
+    "sha256": "74b56fe0ba54463b34a834ed933cd8cb483a991c8000e442aa9ab15e14e5c24a"
+  },
+  {
+    "name": "media-6.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/desktop-v9-0.bin",
+    "sha256": "1cac8e4a363f5059436da9ff4d09f669aad300885e57f747c48c4225be1f61f6"
+  },
+  {
+    "name": "media-7.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/desktop-v9-1.bin",
+    "sha256": "56bfaddbc36e2f676c2ba59cf26b65391b669e0817f47a342773d7a728cc7ac2"
+  },
+  {
+    "name": "media-8.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/desktop-v9-2.bin",
+    "sha256": "d1247d215bca1f20548f7ca663d8a235b50bf6c6ce9409eeaab30e21c04b151e"
+  },
+  {
+    "name": "media-9.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/desktop-v9-3.bin",
+    "sha256": "9f9b032a42a97c28f4165471cfb3e4361c3a27517dda6bdd1c373faa1cbfcd68"
+  },
+  {
+    "name": "media-10.js",
+    "id": 2,
+    "url": "/assets/showcases/forest-fold-house/desktop-v6/ridge-desktop-v9.bin",
+    "sha256": "bef3e1d252fe3c0f627d5c2f59579f2da1ae1333817f67506e10708bd1a3bc24"
+  }
+]

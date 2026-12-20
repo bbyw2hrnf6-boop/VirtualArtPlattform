@@ -31,6 +31,7 @@ describe("LIEUVA showcase collection", () => {
     expect(html).not.toMatch(/href="#\/create\/(?:white-cube|nocturne|pavilion)/);
     expect(html).toContain("From real rooms to digital worlds.");
     expect(html).toContain("From a room scan, photographs or plans");
-    expect(html).toContain("Contact route coming soon");
+    expect(html).toContain("separate from the three Studio templates");
+    expect(html).not.toContain("Discuss a bespoke project");
   });
 });

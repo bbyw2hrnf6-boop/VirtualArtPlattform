@@ -1,6 +1,6 @@
 # LIEUVA homepage contract
 
-**Status:** current product and presentation contract, checked against the repository on 2026-09-25. For launch risks and live qualification, use [`audit/CURRENT-STATE.md`](../../../audit/CURRENT-STATE.md). For the three-world film and standalone guided visits, use the [showcase direction](../showcase/README.md).
+**Status:** current product and presentation contract, checked against the repository on 2026-12-20. For launch risks and live qualification, use [`audit/CURRENT-STATE.md`](../../../audit/CURRENT-STATE.md). For the three-world film and standalone guided visits, use the [showcase direction](../showcase/README.md).
 
 ## Product promise
 
@@ -22,8 +22,9 @@ Keep the language consistent with [`PRODUCT_BRAND`](../../config/brand.ts): **LI
 - A first-time visitor can distinguish **create**, **explore published work** and **enter a bespoke example**, and can reach each action from the page.
 - The three Studio templates and three bespoke showcases stay distinct in copy, links and imagery. A showcase must not promise Studio editing or Firebase publication.
 - Copy does not turn a local save into a live publication, an Explore request into guaranteed placement, or a future paid feature into a current offer.
-- The Studio story keeps a readable poster and a working Create action while WebGL loads, fails or is deferred by Data Saver. The opening view is a scale model of the White Cube, with the floor already in place and the walls rising to the construction lines. Use the actual scene capture for the responsive preparation posters. Its scroll animation pauses when the camera settles and resumes for user input, viewport changes and playback.
-- The header and showcase invitation open the same three-world film. Video and sound load only on request. With reduced motion, both actions take visitors straight to the showcase cards. The cards also work while the player loads.
+- The Studio story keeps a readable poster and a working Create action while WebGL loads, fails or is deferred by Data Saver. The first view shows a furnished White Cube with three works and a short explanation of browser creation and link sharing. Keep this cover after preparation until native scrolling or the optional 20-second Studio demo reveals the actual cutaway. Four selectable chapters use 500 svh on desktop and 440 svh on narrow displays, with a direct skip to the showcase introduction. Reduced motion keeps a static scene and readable steps. Its scroll animation pauses when the camera settles and resumes for user input, viewport changes and playback.
+- The header and showcase invitation open the same three-world film. English captions start enabled, with a separate CC button. Video and sound load only on request. With reduced motion, both actions take visitors straight to the showcase cards. The cards also work while the player loads.
+- Public search accepts names and @handles. Distinguish loading, partial results and failures from a verified empty result. The footer keeps Creator Hub reachable when the compact header hides it.
 - Keyboard access, visible focus, readable mobile layouts and 44 px touch targets remain available. Review desktop and 390 × 844 layouts after visual changes.
 
 ## Where to work and verify

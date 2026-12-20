@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>LIEUVA · Three worlds · Render</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+body{margin:0 auto;padding:24px;max-width:1280px;background:#1a1b1a;color:#f8f2e7;font:14px/1.5 system-ui}h1{font:36px/1.12 Georgia,serif;margin:0 0 16px}
+#frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}canvas{display:block;width:100%;height:auto}button,a{background:#e8f489;color:#161815;border:0;border-radius:22px;padding:12px 20px;font:bold 15px system-ui;margin-right:8px;cursor:pointer}button:disabled{opacity:.5}
+#app{position:absolute;left:-5000px;top:0;width:1280px;height:720px}.obsidian__scene{width:1280px;height:720px}
+#msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+#preview{max-width:760px;display:none}header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+</style>
+<header><h1>LIEUVA · Three worlds</h1><div><button id=inspect>Preview shots</button><button id=render>Render 20s film</button></div></header>
+<div id=msg>Local renderer</div><div id=files></div><div id=app></div><canvas id=preview></canvas><div id=frames></div>
+<script src="media.js"></script><script src="studio.js"></script><script src="mux.js"></script><script src="story.js"></script>
