@@ -338,7 +338,10 @@ jobs download the tested preview build. On main all four jobs verify and
 serve the same production candidate as the six mandatory shards. The limits
 for a single advisory test, suite, step and job are 20, 21, 22 and 26 minutes
 respectively. The runner allows 180 seconds for the initial frame, 120 seconds
-for interactions and up to 240 seconds for a walk to finish. Each failure
+for interactions and up to 240 seconds for a walk to finish. The walkthroughs
+pause the opening flight with Enter, confirm the paused state and click Exit
+before checking visitor focus and camera ownership. This prevents a slow
+renderer from finishing the flight during pointer stability checks. Each failure
 retains a separate trace and job summary while the other walks continue. Blocking
 Chromium tests still verify the house route, rendered photographs, deferred model
 loading, desktop glTF and all referenced buffers/textures, and mobile GLB

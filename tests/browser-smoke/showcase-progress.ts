@@ -7,7 +7,7 @@ export const showcaseTimeout = (normal: number, software: number) =>
 
 // Observe the real entrance journey in the page. A Playwright poll can miss
 // the single complete frame between GPU readiness and the opening flight.
-export async function watchShowcaseProgress(page: Page) {
+export async function watchShowcaseOpening(page: Page) {
   const stage = page.locator('.obsidian__stage');
   const recorder = await stage.evaluateHandle(root => {
     const values: number[] = [];
@@ -43,6 +43,14 @@ export async function watchShowcaseProgress(page: Page) {
   });
 
   return async () => {
+    // On SwiftShader, the stability frames for a pointer click can outlast
+    // the opening flight. Pause with the native keyboard control as soon
+    // as it appears. Both walks still exit with a real pointer click.
+    const pause = stage.getByRole('button', { name: 'Pause flight', exact: true });
+    await expect(pause).toBeVisible();
+    await pause.press('Enter');
+    await expect(stage.getByRole('button', { name: 'Resume flight', exact: true })).toBeVisible();
+    await expect(stage).toHaveAttribute('data-flight', 'paused');
     // The opening flight temporarily hides (but mounts) the room picker.
     await expect(stage.locator('.obsidian__room-picker select')).toBeAttached();
     await expect(stage.locator('.obsidian__poster, [role="progressbar"]')).toHaveCount(0);

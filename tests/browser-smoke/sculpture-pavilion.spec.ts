@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { showcaseTimeout, watchShowcaseProgress } from './showcase-progress';
+import { showcaseTimeout, watchShowcaseOpening } from './showcase-progress';
 
 test('showcase calibration waits for queued GPU work before enabling supersampling', async ({page}) => {
   await page.setViewportSize({width:1440,height:1000});
@@ -76,13 +76,13 @@ for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
       await expect(page.getByRole('heading',{name:'Sculpture Pavilion.',exact:true})).toBeVisible();
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
       const modelRequest=page.waitForRequest(/sculpture-pavilion-(?:desktop|mobile)(?:-v3)?\.glb(?:\?.*)?$/);
-      const checkProgress = await watchShowcaseProgress(page);
+      const pauseAndCheckOpening = await watchShowcaseOpening(page);
       await page.getByRole('button',{name:'Enter the exhibition'}).click();
       const modelURL = new URL((await modelRequest).url());
       expect(modelURL.pathname).toBe('/assets/showcases/sculpture-pavilion/sculpture-pavilion-' + (mobile ? 'mobile' : 'desktop') + '-v3.glb');
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
       await expect(scene).toHaveAttribute('data-ready','true',{timeout:showcaseTimeout(60_000, 180_000)});
-      await checkProgress();
+      await pauseAndCheckOpening();
       await page.getByRole('button', { name: 'Exit flight', exact: true }).click();
       await expect(page.getByLabel('Exhibition room')).toBeVisible();
       await expect(canvas).toBeFocused();

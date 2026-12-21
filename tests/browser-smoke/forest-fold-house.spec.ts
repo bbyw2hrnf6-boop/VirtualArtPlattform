@@ -1,6 +1,6 @@
 import { test,expect } from '@playwright/test';
 import { forestRooms } from '../../src/features/showcase/forestRooms';
-import { showcaseTimeout, watchShowcaseProgress } from './showcase-progress';
+import { showcaseTimeout, watchShowcaseOpening } from './showcase-progress';
 
 for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
   test.describe(`Forest Fold House ${viewport.width}`,()=>{
@@ -90,7 +90,7 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await expect(page.getByRole('heading',{name:'Forest Fold House.'})).toBeVisible();
       expect(models).toHaveLength(0);
       await expect(page.locator('.obsidian__poster')).toHaveJSProperty('naturalWidth',1920);
-      const checkProgress = await watchShowcaseProgress(page);
+      const pauseAndCheckOpening = await watchShowcaseOpening(page);
       // Interrupt one real geometry or texture request. The same click must
       // still reach 100% and the flight, without repeating the manifest.
       const part = mobile ? 'mobile-v7-0.bin' : 'woodland-v9.bin';
@@ -102,9 +102,8 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       await test.step('Finish the house warm-up after a transfer retry', async () => {
         await expect(scene).toHaveAttribute('data-ready','true',{timeout:showcaseTimeout(90_000, 180_000)});
       });
-      await checkProgress();
+      await pauseAndCheckOpening();
       expect(requests).toBe(2);
-      await expect(page.getByRole('button',{name:'Pause flight',exact:true})).toBeVisible();
       await page.getByRole('button',{name:'Exit flight',exact:true}).click();
       await expect(page.getByLabel('House room')).toBeVisible();
       await expect(canvas).toBeFocused();
@@ -156,7 +155,11 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         await canvas.dispatchEvent('pointermove',{pointerId:41,pointerType:'touch',clientX:box.x+box.width*.5,clientY:box.y+box.height*.63});
         await canvas.dispatchEvent('pointerup',{pointerId:41,pointerType:'touch',button:0,clientX:box.x+box.width*.5,clientY:box.y+box.height*.63});
       }else{
-        await page.mouse.move(box.x+box.width*.5,box.y+box.height*.45);await page.mouse.down();await page.mouse.move(box.x+box.width*.5,box.y+box.height*.66,{steps:12});await page.mouse.up();
+        // A single drag delta avoids reporting an intermediate camera tilt.
+        await page.mouse.move(box.x+box.width*.5,box.y+box.height*.45);
+        await page.mouse.down();
+        await page.mouse.move(box.x+box.width*.5,box.y+box.height*.66);
+        await page.mouse.up();
       }
       // A raycast must use the matrix from the tilted view.
       await expect.poll(async()=>Number(await scene.getAttribute('data-pitch'))).toBeLessThan(-.2);
