@@ -1,0 +1,94 @@
+.studio .studio-workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #494d43;
+}
+.studio .studio-workspace button,
+.studio .studio-height-review button,
+.studio .studio-wall-confirm,
+.studio-receipt-error button,
+.publish-success .studio-hub-share {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #676b60;
+  border-radius: 4px;
+  background: #232520;
+  color: #faf9f2;
+  cursor: pointer;
+  font: 650 13px/1.35 Manrope, sans-serif;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.studio .studio-wall-confirm,
+.publish-success .studio-hub-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #d9ff43;
+  border-color: #b6d733;
+  color: #191b18;
+}
+.studio .studio-wall-confirm { width: 100%; margin-top: 10px }
+.studio .studio-height-review {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.studio .studio-workspace button:hover,
+.studio .studio-height-review button:hover { border-color: #d9ff43 }
+.studio .studio-workspace button:disabled,
+.studio .studio-wall-confirm:disabled,
+.studio .studio-height-review button:disabled { opacity: .6; cursor: default }
+.studio :is(button, input, select, textarea, summary, a):focus-visible,
+.studio .tool-panel :is(button, input, select, textarea, summary, a):focus-visible,
+.publish-success :is(button, a, input):focus-visible {
+  outline: 2px solid #141613;
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px #d9ff43;
+}
+.studio .publish-review { min-width: 0; overflow-wrap: anywhere }
+.studio .publish-review :is(fieldset, li, li > div) { min-width: 0 }
+.studio .publish-review :is(label, button, summary) { min-height: 44px }
+.studio .publish-review-list button { min-width: 44px }
+.studio .studio-review-works { margin: 14px 0; border-bottom: 1px solid #c0c3b9 }
+.studio .studio-review-works summary { font-size: 14px; cursor: pointer; padding: 12px 0 }
+.studio .studio-review-works ul { margin: 0; padding: 0; list-style: none }
+.studio .studio-review-works li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+  padding: 8px 0;
+  border-top: 1px solid #d5d7cf;
+}
+.studio .studio-review-works li strong { flex: none }
+.studio .studio-review-note { margin: 15px 0 0 }
+.publish-success .studio-publication-summary,
+.publish-success .studio-receipt-error {
+  display: grid;
+  gap: 5px;
+  margin: 14px 0;
+  padding: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #233621;
+  background: #e3e9d8;
+  border-left: 3px solid #345a2e;
+}
+.publish-success .studio-receipt-error {
+  color: #6f281a;
+  border-color: #993e2a;
+  background: #f7e1d8;
+}
+.publish-success .success-actions { flex-wrap: wrap }
+.publish-success .publish-success__panel { min-width: 0; overflow-wrap: anywhere }
+@media (max-width: 900px), (max-height: 520px) and (pointer: coarse) {
+  .studio .tool-panel .studio-workspace { display: none }
+  .studio .tool-panel[data-mobile-tool="more"] > .studio-workspace[data-studio-tool="more"] {
+    display: grid;
+    border-color: #c4c6bc;
+  }
+}

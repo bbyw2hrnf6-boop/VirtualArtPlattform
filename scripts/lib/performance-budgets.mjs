@@ -36,10 +36,14 @@ export const PERFORMANCE_RELEASE_CEILINGS = Object.freeze({
   // Feature-only allowance; public entry, Studio and CSS limits stay fixed.
   // Direct artwork entry and WebGL context-loss recovery: +2 KB aggregate JS.
   // The Linux production candidate measured 631,461 B; all other limits stay fixed.
-  jsGzip: 632_608,
+  // Studio handoff, Hub posts with reviewed attachments and separately lazy
+  // account settings and room manager: +13 KiB aggregate JS. The public entry,
+  // largest lazy chunk and Studio asset limits stay fixed.
+  jsGzip: 645_920,
   // Current verified aggregate is 58,501 B after the showcase CSS build.
   // Ten bytes of headroom avoid a one-byte release failure; target stays fixed.
-  cssGzip: 58_510,
+  // Hub, profile editor and sharing states: +2 KiB aggregate CSS.
+  cssGzip: 60_558,
   largestLazyGzip: 195_000,
   entryGzip: 123_000,
   entryCssGzip: 32_500,

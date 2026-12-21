@@ -1,6 +1,6 @@
 import type { GalleryRecord } from "../../services/galleryRepository";
 import { discoverEligibility, isPublicSpaceIndexEligible } from "../../services/discoverEligibility";
-import { hashApplicationUrl } from "../../services/spaceRoutes";
+import { hashApplicationUrl, isValidSpaceIdentifier } from "../../services/spaceRoutes";
 
 export type AccountSection = "rooms" | "creator" | "account" | "data";
 
@@ -13,10 +13,30 @@ export function accountSectionFromUrl(href: string): AccountSection {
     : "rooms";
 }
 
-export function accountSectionUrl(section: AccountSection, currentHref: string) {
+export function accountSectionUrl(section: AccountSection, currentHref: string, roomId?: string, hubPost?: string) {
   const target = new URL(hashApplicationUrl("/account", currentHref));
   target.searchParams.set("accountSection", section);
+  if (section === "rooms" && roomId && isValidSpaceIdentifier(roomId)) {
+    target.searchParams.set("roomId", roomId);
+    if (hubPost && isValidSpaceIdentifier(hubPost)) target.searchParams.set("hubPost", hubPost);
+  }
   return target.toString();
+}
+
+export function accountRoomFromUrl(href: string) {
+  const { searchParams, hash } = new URL(href);
+  const id = searchParams.get("roomId");
+  if (hash !== "#/account" || searchParams.get("accountSection") !== "rooms" ||
+      !id || !isValidSpaceIdentifier(id)) return;
+  const post = searchParams.get("hubPost");
+  return { id, hubPost: post && isValidSpaceIdentifier(post) ? post : undefined };
+}
+
+export function studioProjectUrl(roomId: string, templateId: string, projectId: string, href: string) {
+  const room = accountRoomFromUrl(href);
+  const url = new URL(hashApplicationUrl(`/create/${templateId}/${projectId}`, href));
+  if (room?.id === roomId && room.hubPost) url.searchParams.set("hubPost", room.hubPost);
+  return url.toString();
 }
 
 export function accountSectionTitle(section: AccountSection) {
@@ -43,6 +63,10 @@ export function isPublicProfileSpace(
   return owned
     && record.guestPublication !== true
     && isPublicSpaceIndexEligible(record, now);
+}
+
+export function isVisibleOnHub(record: GalleryRecord, uid: string, profilePublic: boolean | undefined, now = Date.now()) {
+  return profilePublic === true && record.creatorProfileListed && isPublicProfileSpace(record, uid, now);
 }
 
 export function publicPlacementNote(record: GalleryRecord, now = Date.now()) {

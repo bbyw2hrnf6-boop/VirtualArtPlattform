@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { GalleryRecord } from "../../services/galleryRepository";
 import { hashApplicationUrl } from "../../services/spaceRoutes";
 import accountSource from "./AccountDialog.tsx?raw";
+import roomsSource from "./AccountRooms.tsx?raw";
 import creatorSettingsSource from "./CreatorProfileSettings.tsx?raw";
 import accountServiceSource from "../../services/accountService.ts?raw";
 import {
   accountSectionFromUrl,
   accountSectionTitle,
   accountSectionUrl,
+  accountRoomFromUrl,
+  studioProjectUrl,
+  isVisibleOnHub,
   accountSignInMethods,
   isPublicProfileSpace,
   publicPlacementNote,
@@ -26,6 +30,18 @@ describe("account presentation", () => {
     expect(url).toBe("https://lieuva.com/?accountSection=creator#/account");
     expect(accountSectionFromUrl(url)).toBe("creator");
     expect(accountSectionFromUrl("https://lieuva.com/?accountSection=unknown#/account")).toBe("rooms");
+  });
+
+  it("passes only the selected discussion through My Spaces to Studio", () => {
+    const url = accountSectionUrl("rooms", "https://lieuva.com/creator-hub?junk=1", "room-2", "thread_3");
+    expect(accountRoomFromUrl(url)).toEqual({ id: "room-2", hubPost: "thread_3" });
+    expect(studioProjectUrl("room-2", "nocturne", "published-room-2", url))
+      .toBe("https://lieuva.com/?hubPost=thread_3#/create/nocturne/published-room-2");
+    expect(studioProjectUrl("room-3", "nocturne", "published-room-3", url)).not.toContain("hubPost");
+    expect(accountRoomFromUrl(accountSectionUrl("rooms", url, "../admin", "invalid"))).toBeUndefined();
+    expect(accountRoomFromUrl(accountSectionUrl("creator", url, "room-2", "thread_3"))).toBeUndefined();
+    expect(accountRoomFromUrl(accountSectionUrl("rooms", url, "room-2", "https://example.test/"))?.hubPost)
+      .toBeUndefined();
   });
 
   it("opens all account data notices from the Hub, a profile or a Space", () => {
@@ -72,36 +88,36 @@ describe("account presentation", () => {
   });
 
   it("keeps public visibility separate from homepage and Hub placement", () => {
-    expect(accountSource).toContain("galleryRepository.updateDistribution");
-    expect(accountSource).toContain('field: "exploreListed" | "creatorProfileListed"');
-    expect(accountSource).toContain("Explore Spaces (Main homepage)");
-    expect(accountSource).toContain("Show in Creator Hub");
-    expect(accountSource).not.toContain("In Discover");
+    expect(roomsSource).toContain("galleryRepository.updateDistribution");
+    expect(roomsSource).toContain('field: "exploreListed" | "creatorProfileListed"');
+    expect(roomsSource).toContain("Explore Spaces (Main homepage)");
+    expect(roomsSource).toContain("Show in Creator Hub");
+    expect(roomsSource).not.toContain("In Discover");
     expect(creatorSettingsSource).toContain("spaces.filter((space) => space.creatorProfileListed)");
     expect(creatorSettingsSource).toContain("Hub Space placement");
     expect(creatorSettingsSource).toContain('accountSectionUrl("rooms", window.location.href)');
     expect(creatorSettingsSource).not.toContain("galleryRepository.updateDistribution");
     expect(creatorSettingsSource).not.toContain("updateProfileSpace");
     expect(creatorSettingsSource).toContain("Space preview image");
-    const distributionHandler = accountSource.slice(
-      accountSource.indexOf("const updateRoomDistribution"),
-      accountSource.indexOf("const exportRoom"),
+    const distributionHandler = roomsSource.slice(
+      roomsSource.indexOf("const updateRoomDistribution"),
+      roomsSource.indexOf("const exportRoom"),
     );
     expect(distributionHandler).toContain("await loadRooms()");
     expect(distributionHandler).not.toContain("setRooms((current)");
   });
 
   it("explains pending editorial review without promising a placement-toggle workaround", () => {
-    expect(accountSource).not.toContain("Save either placement choice once");
+    expect(roomsSource).not.toContain("Save either placement choice once");
   });
 
   it("offers one accessible filter system across the Space overview and list", () => {
-    expect(accountSource).toContain('type AccountRoomFilter = "all" | "live" | "explore" | "hub" | "shared"');
-    expect(accountSource).toContain('aria-label="Filter Spaces by status"');
-    expect(accountSource).toContain('aria-label="Space filters"');
-    expect(accountSource).toContain('aria-pressed={roomFilter === "hub"}');
-    expect(accountSource).toContain('aria-controls="account-room-list"');
-    expect(accountSource).toContain("filteredRooms.map");
+    expect(roomsSource).toContain('type AccountRoomFilter = "all" | "live" | "explore" | "hub" | "shared"');
+    expect(roomsSource).toContain('aria-label="Filter Spaces by status"');
+    expect(roomsSource).toContain('aria-label="Space filters"');
+    expect(roomsSource).toContain('aria-pressed={roomFilter === "hub"}');
+    expect(roomsSource).toContain('aria-controls="account-room-list"');
+    expect(roomsSource).toContain("filteredRooms.map");
   });
 
   it("shows only real connected sign-in methods", () => {
@@ -124,6 +140,11 @@ describe("account presentation", () => {
       artworks: [{ src: "/art.webp" }],
     } as GalleryRecord;
     expect(isPublicProfileSpace(space, "owner-1", Date.parse("2029-01-01"))).toBe(true);
+    const now = Date.parse("2029-01-01");
+    expect(isVisibleOnHub(space, "owner-1", true, now)).toBe(true);
+    expect(isVisibleOnHub(space, "owner-1", false, now)).toBe(false);
+    expect(isVisibleOnHub(space, "owner-1", undefined, now)).toBe(false);
+    expect(isVisibleOnHub({ ...space, creatorProfileListed: false }, "owner-1", true, now)).toBe(false);
     expect(isPublicProfileSpace({ ...space, discoverEligible: false }, "owner-1", Date.parse("2029-01-01"))).toBe(false);
     expect(isPublicProfileSpace({ ...space, creatorProfileListed: false }, "owner-1", Date.parse("2029-01-01"))).toBe(true);
     expect(isPublicProfileSpace({ ...space, guestPublication: true }, "owner-1", Date.parse("2029-01-01"))).toBe(false);

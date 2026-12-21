@@ -5,6 +5,8 @@ export const MODERATION_ACTIONS = new Set([
   "close-report",
   "remove-post",
   "restore-post",
+  "remove-comment",
+  "restore-comment",
   "demote-space",
 ]);
 export const MODERATION_DECISION_CODES = new Set([
@@ -462,6 +464,31 @@ export function formatModerationCase(rawCase, { includeContent = false, targetPo
   };
 }
 
+/** Never infer a post removal from a comment report. Legacy report
+ * documents without a targetKind are accepted only for post targets. */
+export function moderationContentTarget(data) {
+  const comment = data.targetKind === "creator-comment";
+  if (!comment && (data.commentId !== undefined || data.postCreatorId !== undefined ||
+    (data.targetKind !== undefined && data.targetKind !== "creator-post")))
+    throw new Error("Unrecognized moderation target.");
+  const creatorId = validatedDocumentId(data.targetCreatorId, "target Creator ID");
+  const postId = validatedDocumentId(data.postId, "post ID");
+  if (comment) {
+    const postCreatorId = validatedDocumentId(data.postCreatorId, "parent Creator ID");
+    const commentId = validatedDocumentId(data.commentId, "comment ID");
+    return {
+      targetKind: "creator-comment",
+      target: { creatorId, postId, commentId, postCreatorId },
+      path: `creatorAccounts/${postCreatorId}/posts/${postId}/comments/${commentId}`,
+    };
+  }
+  return {
+    targetKind: "creator-post",
+    target: { creatorId, postId },
+    path: `creatorAccounts/${creatorId}/posts/${postId}`,
+  };
+}
+
 export function reportModerationCaseId(rawReport, requestedCaseId) {
   const report = decodeFirestoreDocument(rawReport);
   const persistedCaseId = validatedCaseId(report.data.caseId);
@@ -707,7 +734,7 @@ export function buildModerationActionPlan({
   let caseStatus;
   let reportId;
 
-  if (["close-report", "remove-post", "restore-post"].includes(action)) {
+  if (action !== "demote-space") {
     if (!rawReport) throw new Error(`${action} requires an exact report document.`);
     if (!rawCase) throw new Error(`${action} requires the report's existing moderation case.`);
     const report = decodeFirestoreDocument(rawReport);
@@ -716,16 +743,23 @@ export function buildModerationActionPlan({
     exactTarget(rawReport, reportName, "Report");
     if (!expectedReportStatus || report.data.status !== expectedReportStatus)
       throw new Error(`Report status mismatch: expected ${expectedReportStatus ?? "an explicit status"}, found ${report.data.status ?? "missing"}.`);
-    const creatorId = validatedDocumentId(report.data.targetCreatorId, "target Creator ID");
-    const postId = validatedDocumentId(report.data.postId, "post ID");
-    targetKind = "creator-post";
-    target = { creatorId, postId };
+    if (reportModerationCaseId(rawReport) !== caseId)
+      throw new Error("The report belongs to a different case.");
+    const content = moderationContentTarget(report.data);
+    targetKind = content.targetKind;
+    target = content.target;
+    const comment = targetKind === "creator-comment";
+    const removing = action === "remove-comment" || action === "remove-post";
     if (action !== "close-report") {
-      const postName = documentName(projectId, `creatorAccounts/${creatorId}/posts/${postId}`, databaseId);
-      const post = exactTarget(rawTarget, postName, "Creator post");
-      const desiredStatus = action === "remove-post" ? "removed" : "published";
+      if (comment !== action.endsWith("-comment"))
+        throw new Error("The requested action does not match the report target.");
+      const postName = documentName(projectId, content.path, databaseId);
+      const post = exactTarget(rawTarget, postName, "Reported content");
+      if (comment && post.data.authorCreatorId !== target.creatorId)
+        throw new Error("The reported comment author changed.");
+      const desiredStatus = removing ? "removed" : "published";
       if ((post.data.moderationStatus ?? "published") === desiredStatus)
-        throw new Error(`Creator post is already ${desiredStatus}.`);
+        throw new Error(`Reported content is already ${desiredStatus}.`);
       writes.push(updateWrite(postName, {
         moderationStatus: desiredStatus,
         moderationUpdatedAt: timestamp,
@@ -733,8 +767,8 @@ export function buildModerationActionPlan({
         moderationCaseId: caseId,
       }, { updateTime: post.updateTime }));
     }
-    caseStatus = action === "remove-post" ? "actioned" : "closed";
-    const reportStatus = action === "remove-post" ? "actioned" : "closed";
+    caseStatus = removing ? "actioned" : "closed";
+    const reportStatus = caseStatus;
     writes.push(updateWrite(reportName, {
       status: reportStatus,
       updatedAt: timestamp,

@@ -1,6 +1,8 @@
 import type { GalleryDraft } from "../gallery/types";
-import type { GalleryRecord } from "../../services/galleryRepository";
-import type { StoredGalleryDraft } from "../../services/draftStorage";
+import type { EditableGalleryProject, GalleryRecord } from "../../services/galleryRepository";
+import {
+  createGalleryProjectId, loadGalleryDraft, publishedGalleryProjectId, saveGalleryDraft, type StoredGalleryDraft,
+} from "../../services/draftStorage";
 
 function artworkSignature(artwork: GalleryDraft["artworks"][number]) {
   return {
@@ -48,17 +50,62 @@ export function publishedProjectState(
   if (!stored) {
     return { state: "published", label: "Live", detail: `Revision ${room.revision}` };
   }
-  const localDiffers = galleryDraftSignature(stored.draft) !== galleryDraftSignature(room);
-  const localRevision = stored.publication?.revision ?? room.revision;
-  if (localRevision < room.revision && localDiffers) {
+  const localRevision = stored.publication?.revision;
+  const localDiffers = galleryDraftSignature(stored.draft) !==
+    (localRevision === room.revision && stored.publishedDraftSignature || galleryDraftSignature(room));
+  if (localRevision !== room.revision && localDiffers) {
     return {
       state: "conflict",
       label: "Review conflict",
-      detail: `Local work is based on revision ${localRevision}; live is revision ${room.revision}`,
+      detail: `Local basis ${localRevision ?? "unknown"} · live revision ${room.revision}`,
     };
   }
   if (localDiffers) {
     return { state: "changes", label: "Changes not live", detail: `Based on revision ${room.revision}` };
   }
   return { state: "published", label: "Live", detail: `Revision ${room.revision}` };
+}
+
+// The listing may predate the server read. Never use a list revision to
+// authorize an overwrite of the project currently on this device.
+export function checkWorkspace(editable: EditableGalleryProject, stored: StoredGalleryDraft | null, uid: string) {
+  const { target } = editable;
+  const previous = stored?.publication;
+  if ((target.accountUid && target.accountUid !== uid) ||
+      (previous && (previous.id !== target.id || previous.ownerId !== target.ownerId ||
+        (previous.accountUid && previous.accountUid !== uid)))) {
+    throw new Error("This device has work linked to a different account. Sign in with that account to review it.");
+  }
+  if (!stored) return "live";
+  if (previous?.revision === target.revision && stored.templateId === editable.draft.templateId) return "local";
+  // Even identical metadata can point to different image bytes.
+  return "conflict";
+}
+
+export async function keepPrivateCopy(stored: StoredGalleryDraft) {
+  const projectId = createGalleryProjectId(stored.templateId);
+  await saveGalleryDraft(projectId, stored.draft, 1, undefined, undefined, null);
+  const saved = await loadGalleryDraft(projectId);
+  if (!saved || saved.publication || JSON.stringify(saved.draft) !== JSON.stringify(stored.draft))
+    throw new Error("The private copy could not be verified. Your linked project has not been replaced.");
+  return projectId;
+}
+
+export async function prepareLinkedDraft(
+  editable: EditableGalleryProject,
+  stored: StoredGalleryDraft | null,
+  keepLocal: boolean,
+) {
+  const { target, draft } = editable;
+  const projectId = stored?.projectId ?? publishedGalleryProjectId(target.id);
+  const selected = keepLocal && stored ? stored.draft : draft;
+  const signature = keepLocal && stored?.publishedDraftSignature || galleryDraftSignature(draft);
+  if (!keepLocal || !stored || JSON.stringify(stored.publication) !== JSON.stringify(target)) {
+    const saved = await saveGalleryDraft(projectId, selected, (stored?.revision ?? 0) + 1, target, signature, stored);
+    const persisted = await loadGalleryDraft(projectId);
+    if (!persisted || persisted.savedAt !== saved.savedAt || persisted.revision !== saved.revision ||
+        persisted.publication?.revision !== target.revision || JSON.stringify(persisted.draft) !== JSON.stringify(selected))
+      throw new Error("The local project could not be verified. Please reopen My Spaces before editing.");
+  }
+  return projectId;
 }

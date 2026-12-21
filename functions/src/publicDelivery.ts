@@ -28,7 +28,6 @@ import {
   isCreatorProfileSpaceListed,
   isPublicCreatorProfile,
   normalizeCreatorHandle,
-  parseCreatorPostInput,
   parseCreatorProfileInput,
   publicCreatorDirectoryEntry,
   renderCreatorDirectoryDocument,
@@ -38,6 +37,7 @@ import {
   type PublicCreatorPost,
   type PublicCreatorSpace,
 } from "./creatorIdentity.js";
+import { parseCreatorSpaceReference, projectCreatorPost } from "./creatorSpacePost.js";
 import {
   APP_CONTENT_SECURITY_POLICY,
   APP_REPORTING_ENDPOINTS,
@@ -67,6 +67,7 @@ const publicDeliveryFields = [
   "discoverEligible",
   "exploreListed",
   "creatorProfileListed",
+  "moderationStatus",
   "guestPublication",
   "artworks",
 ] as const;
@@ -102,7 +103,10 @@ function timestampMilliseconds(value: unknown): number | undefined {
   return undefined;
 }
 
-export async function creatorDeliveryForHandle(handleValue: unknown): Promise<CreatorDelivery> {
+export async function creatorDeliveryForHandle(
+  handleValue: unknown,
+  hub?: { creatorId: string; postId?: string },
+): Promise<CreatorDelivery> {
   const requestedHandle = normalizeCreatorHandle(handleValue);
   if (!requestedHandle) return { kind: "not-found" };
   const handleSnapshot = await db.collection("creatorHandles").doc(requestedHandle).get();
@@ -110,6 +114,7 @@ export async function creatorDeliveryForHandle(handleValue: unknown): Promise<Cr
   if (!handleData || typeof handleData.creatorId !== "string")
     return { kind: "not-found", handle: requestedHandle };
   const creatorId = handleData.creatorId;
+  if (hub && creatorId !== hub.creatorId) return { kind: "not-found", handle: requestedHandle };
   const [profileSnapshot, accountSnapshot] = await Promise.all([
     db.collection("creatorProfiles").doc(creatorId).get(),
     db.collection("creatorAccounts").doc(creatorId).get(),
@@ -124,19 +129,18 @@ export async function creatorDeliveryForHandle(handleValue: unknown): Promise<Cr
   ) return { kind: "not-found", handle: requestedHandle };
   const profile = parseCreatorProfileInput(profileData);
   if (!isPublicCreatorProfile(profile)) return { kind: "not-found", handle: requestedHandle };
-  const [spacesSnapshot, postsSnapshot] = await Promise.all([
+  const postCollection = db.collection("creatorAccounts").doc(creatorId).collection("posts");
+  const [spacesSnapshot, postsSnapshot, requestedPost] = await Promise.all([
     db.collection("galleries")
       .where("ownerId", "==", accountData.ownerId)
       .limit(100)
       .select(...publicDeliveryFields)
       .get(),
-    db.collection("creatorAccounts").doc(creatorId).collection("posts")
-      .orderBy("createdAt", "desc")
-      .limit(12)
-      .get(),
+    postCollection.orderBy("createdAt", "desc").limit(12).get(),
+    hub?.postId ? postCollection.doc(hub.postId).get() : undefined,
   ]);
   const spaces: PublicCreatorSpace[] = spacesSnapshot.docs
-    .filter((document) => isCreatorProfileSpaceListed(document.data()))
+    .filter((document) => document.data().moderationStatus !== "removed" && isCreatorProfileSpaceListed(document.data()))
     .map((document) => classifySpaceForDelivery(document.id, document.data()))
     .filter((delivery): delivery is PublicSpaceDelivery =>
       delivery.kind === "public" && delivery.indexEligible)
@@ -149,20 +153,24 @@ export async function creatorDeliveryForHandle(handleValue: unknown): Promise<Cr
       ...(space.updatedAt ? { updatedAt: space.updatedAt } : {}),
     }));
   const updated = timestampMilliseconds(profileData.updatedAt);
-  const posts: PublicCreatorPost[] = postsSnapshot.docs.flatMap((document) => {
-    if (document.data().moderationStatus === "removed") return [];
-    const body = parseCreatorPostInput(document.data().body);
-    const createdAt = timestampMilliseconds(document.data().createdAt);
-    if (!body || createdAt === undefined) return [];
-    return [{
-      id: document.id,
-      handle: profile.handle,
-      displayName: profile.displayName,
-      body,
-      createdAt: new Date(createdAt).toISOString(),
-      reactionCount: Math.max(0, Number.isSafeInteger(document.data().reactionCount) ? document.data().reactionCount : 0),
-      commentCount: Math.max(0, Number.isSafeInteger(document.data().commentCount) ? document.data().commentCount : 0),
-    }];
+  const postDocs = postsSnapshot.docs.map((post) => ({ id: post.id, data: post.data() }));
+  if (requestedPost?.exists && !postDocs.some((post) => post.id === requestedPost.id))
+    postDocs.push({ id: requestedPost.id, data: requestedPost.data()! });
+  const galleries = new Map(spacesSnapshot.docs.map((document) => [document.id, document.data()]));
+  // The target may be outside the initial portfolio window. Resolve exactly
+  // those attachments with a bounded read and re-check ownership below.
+  const missing = new Set(postDocs.flatMap((post) => {
+    const ref = parseCreatorSpaceReference(post.data.space);
+    return ref && !galleries.has(ref.id) ? [ref.id] : [];
+  }));
+  if (missing.size) {
+    const documents = await db.getAll(...Array.from(missing, (id) => db.collection("galleries").doc(id)),
+      { fieldMask: [...publicDeliveryFields] });
+    for (const document of documents) if (document.exists) galleries.set(document.id, document.data()!);
+  }
+  const posts: PublicCreatorPost[] = postDocs.flatMap((document) => {
+    const post = projectCreatorPost(document.id, document.data, profile, accountData.ownerId, galleries, hub ? "hub" : "profile");
+    return post ? [post] : [];
   });
   return {
     kind: "public",
@@ -326,7 +334,7 @@ export const creatorProfileData = onRequest(
         response.status(404).json({ error: "not-found" });
         return;
       }
-      response.set("Cache-Control", "public, max-age=0, s-maxage=60, must-revalidate");
+      response.set("Cache-Control", "private, no-store, max-age=0");
       response.status(200).json(payload);
     } catch {
       response.set("Cache-Control", "private, no-store, max-age=0");
@@ -499,8 +507,11 @@ export const spaceCard = onRequest(
       return;
     }
     try {
-      const delivery = classifySpaceForDelivery(spaceId, await publicDeliveryManifest(spaceId));
-      if (delivery.kind !== "public") {
+      const manifest = await publicDeliveryManifest(spaceId);
+      const delivery = classifySpaceForDelivery(spaceId, manifest);
+      const fromPost = request.query.post === "1";
+      if (delivery.kind !== "public" || manifest?.moderationStatus === "removed"
+        || (fromPost && request.query.v !== String(delivery.revision))) {
         response.set("X-Robots-Tag", "noindex");
         response.set("Cache-Control", "private, no-store, max-age=0");
         response.status(404).send("Not found");
@@ -509,8 +520,9 @@ export const spaceCard = onRequest(
       }
       const robots = mediaRobots(delivery.indexEligible);
       if (robots) response.set("X-Robots-Tag", robots);
+      const cache = fromPost ? "private, no-store, max-age=0" : "public, max-age=60, s-maxage=60, must-revalidate";
       if (!delivery.coverPath) {
-        response.set("Cache-Control", "public, max-age=60, s-maxage=60, must-revalidate");
+        response.set("Cache-Control", cache);
         response.redirect(302, SPACE_CARD_FALLBACK);
         return;
       }
@@ -523,7 +535,7 @@ export const spaceCard = onRequest(
       const [image] = await file.download();
       response.set("Content-Type", contentType);
       response.set("Content-Length", String(image.length));
-      response.set("Cache-Control", "public, max-age=60, s-maxage=60, must-revalidate");
+      response.set("Cache-Control", cache);
       if (metadata.etag) response.set("ETag", metadata.etag);
       response.status(200).send(image);
       logOperation("space_card", "success", startedAt, { resourceRef: safeResourceRef(spaceId), delivery: "public" });

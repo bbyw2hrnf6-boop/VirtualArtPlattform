@@ -3,6 +3,7 @@ import appSource from "../App.tsx?raw";
 import logoSource from "../components/Logo.tsx?raw";
 import errorBoundarySource from "../components/AppErrorBoundary.tsx?raw";
 import accountSource from "../features/account/AccountDialog.tsx?raw";
+import roomsSource from "../features/account/AccountRooms.tsx?raw";
 import authActionSource from "../features/account/AuthActionPage.tsx?raw";
 import accessSource from "../features/account/GalleryAccessManager.tsx?raw";
 import dannyDemoSource from "../features/demo/DannyDemoPage.tsx?raw";
@@ -34,6 +35,7 @@ const visibleSources = {
   "src/components/Logo.tsx": logoSource,
   "src/components/AppErrorBoundary.tsx": errorBoundarySource,
   "src/features/account/AccountDialog.tsx": accountSource,
+  "src/features/account/AccountRooms.tsx": roomsSource,
   "src/features/account/AuthActionPage.tsx": authActionSource,
   "src/features/account/GalleryAccessManager.tsx": accessSource,
   "src/features/demo/DannyDemoPage.tsx": dannyDemoSource,
@@ -104,7 +106,7 @@ describe("LIEUVA visible-brand and compatibility contract", () => {
         'const FALLBACK_PREFIX = "aura-gallery-project-v2:"',
         'const LEGACY_FALLBACK_PREFIX = "aura-gallery-draft-v1:"',
       ]],
-      ["src/features/account/AccountDialog.tsx", accountSource, [
+      ["src/features/account/AccountRooms.tsx", roomsSource, [
         'format: "aura-gallery-export"',
         ".aura.json",
       ]],

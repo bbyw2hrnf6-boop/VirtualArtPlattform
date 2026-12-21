@@ -11,9 +11,16 @@ export type GalleryPublishOptions = {
   creatorProfileListed?: boolean;
 };
 
-export type GalleryDistribution = {
+export type GallerySettingGuard = {
+  expectedRevision?: number;
+  expectedVisibility?: GalleryVisibility;
+};
+
+export type GalleryDistribution = GallerySettingGuard & {
   exploreListed: boolean;
   creatorProfileListed: boolean;
+  /** Single-placement edits leave the other server-side value untouched. */
+  field?: "exploreListed" | "creatorProfileListed";
 };
 
 export type GalleryMember = {

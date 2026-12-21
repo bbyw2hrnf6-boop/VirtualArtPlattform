@@ -26,25 +26,24 @@ describe("Creator Hub account lifecycle contract", () => {
     expect(hubSource).not.toContain("<AccountButton light onSessionChange={(next)");
   });
 
-  it("never guesses a new handle before refreshing the existing profile", () => {
-    const refresh = hubSource.indexOf("const currentProfile = await loadMyCreatorProfile()");
-    const handle = hubSource.indexOf("let handle = currentProfile?.handle");
-    expect(refresh).toBeGreaterThan(-1);
-    expect(handle).toBeGreaterThan(refresh);
+  it("routes public profile activation through the shared account preview", () => {
+    expect(hubSource).not.toContain("saveCreatorProfile(");
+    expect(hubSource).not.toContain("session.email");
+    expect(hubSource).toContain('href={profileSettingsUrl}>Review public profile');
   });
 
   it("keeps the Hub grounded in real account work instead of invented dashboard data", () => {
     expect(hubSource).toContain("galleryRepository.mine()");
     expect(hubSource).toContain("const posts: CreatorPost[] = home?.posts ?? []");
     expect(hubSource).not.toContain("DEMO_CREATOR_POSTS");
-    expect(hubSource).toContain("Your Spaces lead");
+    expect(hubSource).toContain("Share a Space, ask about a work or write a note.");
   });
 
   it("renders directory and public profiles inside the persistent Hub shell", () => {
     expect(hubSource).toContain('import CreatorDirectoryPage from "./CreatorDirectoryPage"');
     expect(hubSource).toContain('import CreatorProfilePage from "./CreatorProfilePage"');
     expect(hubSource).toContain('view.kind === "directory"');
-    expect(hubSource).toContain('<CreatorDirectoryPage embedded />');
+    expect(hubSource).toContain('<CreatorDirectoryPage embedded hubSession={session} />');
     expect(hubSource).toContain('<CreatorProfilePage');
     expect(hubSource).toContain('className={creatorsView ? "is-active" : ""}');
     expect(hubSource).toContain("creatorExperienceNavigationPath");
@@ -62,7 +61,7 @@ describe("Creator Hub account lifecycle contract", () => {
     expect(hubSource).not.toContain('accountSectionUrl("account"');
     expect(hubSource).toContain('aria-current={dashboardView && activeSection === "feed" ? "location" : undefined}');
     expect(hubSource).not.toContain("Draft enabled · activate your profile to publish");
-    expect(hubSource).toContain('record.ownerId === sessionUid || record.effectiveRole === "owner"');
+    expect(hubSource).toContain('record.ownerId ? record.ownerId === sessionUid : record.effectiveRole === "owner"');
   });
 
   it("surfaces only real activity on mobile and isolates comment drafts per post", () => {

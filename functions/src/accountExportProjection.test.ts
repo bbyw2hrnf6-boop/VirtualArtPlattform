@@ -108,6 +108,8 @@ describe("managed account export projections", () => {
       reports: [{ id: reportId, data: {
         targetCreatorId: relatedId,
         postId,
+        commentId: "comment-private-id",
+        postCreatorId: "parent-creator-private-id",
         reporterAccountId: "account-a",
         caseId: "private-case",
         assigneeId: "moderator-a",
@@ -136,6 +138,9 @@ describe("managed account export projections", () => {
     expect(json).not.toContain(reportId);
     expect(json).not.toContain(notificationId);
     expect(json).not.toContain("account-a");
+    expect(json).not.toContain("comment-private-id");
+    expect(json).not.toContain("parent-creator-private-id");
+    expect(json).toContain("relatedCommentRef");
     expect(json).not.toContain("private-case");
     expect(json).not.toContain("moderator-a");
     expect(json).not.toContain("private-decision");

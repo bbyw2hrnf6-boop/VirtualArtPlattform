@@ -40,6 +40,7 @@ const mock = vi.hoisted(() => {
     approveInitialBeforeRecovery: false,
     approveRevisionBeforeRecovery: false,
     callableFailure: null as Error | null,
+    denyMemberGroup: false,
     deletedObjects: [] as string[],
     abortedGalleryIds: [] as string[],
     abortedRevisions: [] as Array<{ galleryId: string; revisionId: string }>,
@@ -86,6 +87,7 @@ function canReadGallery(data: Record<string, unknown> | undefined, galleryId: st
 function queryDocuments(input: MockQuery) {
   let entries: Array<[string, Record<string, unknown>]>;
   if (input.group === "members") {
+    if (mock.state.denyMemberGroup) throw firebaseError("permission-denied");
     entries = [...mock.state.documents.entries()].filter(([path]) => path.includes("/members/"));
   } else {
     const prefix = `${input.path}/`;
@@ -589,6 +591,7 @@ beforeEach(() => {
   mock.state.approveInitialBeforeRecovery = false;
   mock.state.approveRevisionBeforeRecovery = false;
   mock.state.callableFailure = null;
+  mock.state.denyMemberGroup = false;
   mock.state.deletedObjects = [];
   mock.state.abortedGalleryIds = [];
   mock.state.abortedRevisions = [];
@@ -615,6 +618,38 @@ afterEach(() => {
 });
 
 describe("publish → visit → edit → update release gate", () => {
+  it("lists account Spaces and invitations beyond a single Firestore page", async () => {
+    const repository = new FirebaseGalleryRepository();
+    for (let i = 0; i < 31; i++) {
+      mock.state.documents.set(`galleries/space-${i}`, {
+        ...draft(), schemaVersion: 1, ownerId: "wp1-owner",
+        publishedAt: mock.Timestamp.fromDate(mock.state.clock),
+        expiresAt: mock.Timestamp.fromMillis(mock.state.clock.getTime() + 86_400_000),
+      });
+      mock.state.documents.set(`galleryInvites/invite-${i}`, {
+        email: currentEmail(), galleryId: `space-${i}`, galleryTitle: "My project", status: "pending", role: "viewer",
+        expiresAt: mock.Timestamp.fromMillis(mock.state.clock.getTime() + 86_400_000),
+      });
+    }
+    expect(await repository.mine()).toHaveLength(31);
+    expect(await repository.listInvites()).toHaveLength(31);
+  });
+
+  it("checks current member access when a group listing is denied, never taking the role from an invite", async () => {
+    const repository = new FirebaseGalleryRepository();
+    const room = await repository.publish(draft(), media.webp, { visibility: "private" });
+    mock.state.currentUser = makeUser("wp1-collaborator", "collaborator@example.test");
+    mock.state.denyMemberGroup = true;
+    mock.state.documents.set("galleryInvites/invite", {
+      galleryId: room.id, status: "accepted", role: "editor", email: currentEmail(),
+    });
+    expect(await repository.mine()).toEqual([]);
+    mock.state.documents.set(`galleries/${room.id}/members/${currentEmail()}`, {
+      email: currentEmail(), role: "viewer", status: "active",
+    });
+    expect(await repository.mine()).toMatchObject([{ id: room.id, effectiveRole: "viewer" }]);
+  });
+
   it("publishes without signup, preserves guest origin on response replay, and ends only Explore after seven days", async () => {
     mock.state.currentUser = null;
     mock.state.initialFinalizeResponseLosses = 2;

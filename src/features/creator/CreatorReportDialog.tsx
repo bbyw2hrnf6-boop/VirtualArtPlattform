@@ -13,12 +13,14 @@ const REPORT_REASONS: Array<{ value: CreatorReportReason; label: string; detail:
 
 export function CreatorReportDialog({
   creator,
+  comment,
   busy,
   error,
   onClose,
   onSubmit,
 }: {
   creator: string;
+  comment?: string;
   busy: boolean;
   error?: string;
   onClose: () => void;
@@ -48,8 +50,9 @@ export function CreatorReportDialog({
       >
         <button type="button" className="creator-report-dialog__close" aria-label="Close report dialog" disabled={busy} onClick={onClose}>×</button>
         <p className="eyebrow">Safety and reporting</p>
-        <h2 id="creator-report-title">Report this post.</h2>
-        <p>Choose the closest reason for the post from @{creator}. A LIEUVA operator will review the exact post and your account will not be shown to the Creator.</p>
+        <h2 id="creator-report-title">{comment ? "Report this comment." : "Report this post."}</h2>
+        <p>Choose the closest reason for the {comment ? "comment" : "post"} from @{creator}. Your account will not be shown to the Creator.</p>
+        {comment && <blockquote>{comment}</blockquote>}
         <form onSubmit={submit}>
           <fieldset disabled={busy}>
             <legend>Reason for report</legend>

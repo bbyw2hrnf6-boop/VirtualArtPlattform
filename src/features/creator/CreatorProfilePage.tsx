@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSavedSpaces } from "./savedSpaces";
 import { Logo } from "../../components/Logo";
 import { SpaceShareMenu } from "../../components/SpaceShareMenu";
 import { AccountButton } from "../account/AccountDialog";
+import { accountSectionUrl } from "../account/accountPresentation";
 import {
   creatorProfileUrl,
   creatorCoverUrl,
@@ -67,37 +69,45 @@ export default function CreatorProfilePage({
   const [attempt, setAttempt] = useState(0);
   const [accountOpen, setAccountOpen] = useState(false);
   const [localSession, setLocalSession] = useState<AccountSession | null>(null);
-  const [followState, setFollowState] = useState<CreatorFollowState>();
+  const [follow, setFollow] = useState<{ key: string; state?: CreatorFollowState; error?: string }>();
+  const [followAttempt, setFollowAttempt] = useState(0);
   const [followBusy, setFollowBusy] = useState(false);
   const session = embedded ? hubSession ?? null : localSession;
+  const viewer = session && !session.isAnonymous ? session.uid : "";
+  const saved = useSavedSpaces(viewer);
+  const followKey = `${viewer}/${handle}`;
+  const followState = follow?.key === followKey ? follow.state : undefined;
+  const followError = follow?.key === followKey ? follow.error : undefined;
+  const fromSearch = window.history.state?.fromCreatorDirectory === true;
 
   useEffect(() => {
     if (serverState === "unavailable" || demoPayload) return;
     const controller = new AbortController();
     void loadPublicCreatorProfile(handle, controller.signal)
-      .then((payload) => setRemoteState({
+      .then((payload) => !controller.signal.aborted && setRemoteState({
         handle,
         value: payload ? { status: "ready", payload } : { status: "not-found" },
       }))
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
         setRemoteState({ handle, value: { status: "error" } });
       });
     return () => controller.abort();
   }, [attempt, demoPayload, handle, serverState]);
 
   const profile = state.status === "ready" ? state.payload.profile : null;
-  const spaces = state.status === "ready" ? state.payload.spaces : [];
+  const spaces = state.status === "ready" ? [...state.payload.spaces].sort((a, b) =>
+    (Date.parse(b.updatedAt ?? "") || 0) - (Date.parse(a.updatedAt ?? "") || 0)) : [];
   const posts = state.status === "ready" ? state.payload.posts ?? [] : [];
   const featuredSpace = spaces[0];
   useEffect(() => {
-    if (!profile || profile.demo || !session || session.isAnonymous) return;
+    if (!profile || profile.demo || !viewer) return;
     let active = true;
     void manageCreatorFollow(profile.handle, "status")
-      .then((result) => { if (active) setFollowState(result); })
-      .catch(() => { if (active) setFollowState(undefined); });
+      .then((result) => { if (active) setFollow({ key: followKey, state: result }); })
+      .catch(() => { if (active) setFollow({ key: followKey, error: "Couldn’t load your follow status." }); });
     return () => { active = false; };
-  }, [profile, session]);
+  }, [profile, viewer, followAttempt, followKey]);
   useEffect(() => {
     if (state.status === "ready") {
       trackTelemetry("creator_profile_viewed", { outcome: "ready" });
@@ -140,7 +150,8 @@ export default function CreatorProfilePage({
       <p className="eyebrow">Private or unavailable</p>
       <h1>This Creator profile isn’t public.</h1>
       <p>Nothing private is shown here.</p>
-      <a href="/creators">Return to Creator directory</a>
+      {fromSearch ? <button type="button" onClick={() => window.history.back()}>Back to results</button>
+        : <a href="/creators">Return to Creator directory</a>}
     </StateRoot>
   );
 
@@ -164,11 +175,13 @@ export default function CreatorProfilePage({
             source="creator_profile"
             subject="Creator profile"
           />
-          <AccountButton light open={accountOpen} onOpenChange={setAccountOpen} onSessionChange={(next) => { setLocalSession(next); if (!next || next.isAnonymous) setFollowState(undefined); }} />
+          <AccountButton light open={accountOpen} onOpenChange={setAccountOpen} onSessionChange={(next) => { setLocalSession(next); if (!next || next.isAnonymous) setFollow(undefined); }} />
         </div>
       </header> : (
         <header className="creator-profile__embedded-toolbar">
-          <a href="/creators"><span aria-hidden="true">←</span> All Creators</a>
+          {fromSearch
+            ? <button type="button" onClick={() => window.history.back()}><span aria-hidden="true">←</span> Back to results</button>
+            : <a href="/creators"><span aria-hidden="true">←</span> All Creators</a>}
           <SpaceShareMenu
             compact
             url={creatorProfileUrl(profile.handle)}
@@ -203,7 +216,7 @@ export default function CreatorProfilePage({
                 type="button"
                 className={followState?.following ? "is-following" : ""}
                 aria-pressed={Boolean(followState?.following)}
-                disabled={followBusy || (Boolean(session && !session.isAnonymous) && followState?.canFollow === false)}
+                disabled={followBusy || (Boolean(viewer) && !followState?.canFollow)}
                 onClick={() => {
                   if (!session || session.isAnonymous) {
                     if (embedded) onRequireAccount?.();
@@ -213,16 +226,27 @@ export default function CreatorProfilePage({
                   if (!followState?.canFollow) return;
                   setFollowBusy(true);
                   void manageCreatorFollow(profile.handle, followState.following ? "unfollow" : "follow")
-                    .then(setFollowState)
+                    .then((result) => setFollow({ key: followKey, state: result }))
+                    .catch(() => setFollow({ key: followKey, error: "Change not confirmed. Check your follow status." }))
                     .finally(() => setFollowBusy(false));
                 }}
               >
-                {followBusy ? "Updating…" : followState?.following ? "Following" : "Follow"}
+                {followBusy ? "Updating…" : viewer && !followState && !followError ? "Checking…" : followState?.following ? "Unfollow" : "Follow"}
               </button>
             )}
             {!profile.demo && session && !session.isAnonymous && followState?.canFollow === false && !followState.isSelf && (
-              <small>Activate your public Creator profile to follow.</small>
+              followState.blocked ? <small>This connection is unavailable.</small>
+                : <a href={accountSectionUrl("creator", window.location.href)}>Review your public profile to follow</a>
             )}
+            {viewer && featuredSpace && !profile.demo && <button type="button"
+              aria-pressed={saved.ids.includes(featuredSpace.id)}
+              onClick={() => saved.change(featuredSpace.id, !saved.ids.includes(featuredSpace.id))}>
+              {saved.ids.includes(featuredSpace.id) ? "Remove saved link" : "Save featured Space"}
+            </button>}
+            {saved.error && <small role="alert">{saved.error}</small>}
+            {followError && <><small role="alert">{followError}</small>
+              <button type="button" onClick={() => { setFollow(undefined); setFollowAttempt((value) => value + 1); }}>Check again</button></>}
+            {followState?.isSelf && <a href={accountSectionUrl("creator", window.location.href)}>Edit my profile</a>}
             {profile.demo && <small>Demo profile · editorial preview</small>}
           </div>
           {profile.links.length > 0 && (
@@ -236,7 +260,7 @@ export default function CreatorProfilePage({
           )}
           <dl className="creator-profile__facts" aria-label={`${profile.displayName} profile overview`}>
             <div><dt>Public Spaces</dt><dd>{spaces.length}</dd></div>
-            <div><dt>Studio Notes</dt><dd>{posts.length}</dd></div>
+            <div><dt>Hub notes</dt><dd>{posts.length}</dd></div>
             <div><dt>Followers</dt><dd>{followState?.followerCount ?? profile.followerCount ?? 0}</dd></div>
           </dl>
         </div>
@@ -248,7 +272,7 @@ export default function CreatorProfilePage({
                 : <span aria-hidden="true">01</span>}
             </div>
             <div className="creator-profile__featured-copy">
-              <p><span>Latest Space</span><small>01 / {String(spaces.length).padStart(2, "0")}</small></p>
+              <p><span>Featured Space</span><small>01 / {String(spaces.length).padStart(2, "0")}</small></p>
               <h2>{featuredSpace.title}</h2>
               <span>Enter immersive Space <b aria-hidden="true">↗</b></span>
             </div>
@@ -269,7 +293,8 @@ export default function CreatorProfilePage({
         {spaces.length ? (
           <div className="creator-profile__grid">
             {spaces.map((space, index) => (
-              <a key={space.id} className="creator-space-card" href={spaceCanonicalUrl(space.id)}>
+              <article key={space.id} className="creator-space-card">
+              <a href={spaceCanonicalUrl(space.id)}>
                 <div className="creator-space-card__cover">
                   {space.coverUrl
                     ? <img src={space.coverUrl} alt="" loading={index > 0 ? "lazy" : "eager"} decoding="async" />
@@ -277,6 +302,13 @@ export default function CreatorProfilePage({
                 </div>
                 <div><small>{String(index + 1).padStart(2, "0")} · Immersive Space</small><h3>{space.title}</h3><span>Enter <b aria-hidden="true">↗</b></span></div>
               </a>
+              {viewer && !profile.demo && <button type="button" className="creator-space-card__save"
+                aria-pressed={saved.ids.includes(space.id)}
+                aria-label={`Save ${space.title} on this device`}
+                onClick={() => saved.change(space.id, !saved.ids.includes(space.id))}>
+                {saved.ids.includes(space.id) ? "Saved on this device" : "Save on this device"}
+              </button>}
+              </article>
             ))}
           </div>
         ) : (
@@ -286,7 +318,7 @@ export default function CreatorProfilePage({
       {posts.length ? (
         <section className="creator-profile__posts" aria-labelledby="creator-posts-title">
           <div className="creator-profile__section-heading">
-            <div><p className="eyebrow">From the practice</p><h2 id="creator-posts-title">Studio Notes.</h2></div>
+            <div><p className="eyebrow">From the practice</p><h2 id="creator-posts-title">Hub notes.</h2></div>
             <p>Process, changes and ideas shared with the LIEUVA Creator community.</p>
             <span>{String(posts.length).padStart(2, "0")}</span>
           </div>
@@ -295,7 +327,15 @@ export default function CreatorProfilePage({
               <article key={post.id}>
                 <div><span>@{post.handle}</span><time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString("en", { day: "2-digit", month: "short", year: "numeric" })}</time></div>
                 <p>{post.body}</p>
-                <small>{post.demo ? "Demo profile · editorial preview" : "Studio Note"}</small>
+                {post.space && (
+                  <a className="creator-profile__post-space" href={spaceCanonicalUrl(post.space.id)}>
+                    {post.space.coverUrl && <img src={post.space.coverUrl} loading="lazy" decoding="async" alt="" />}
+                    <span><strong>{post.space.artworkTitle ?? post.space.title}</strong>
+                      <small>{post.space.artworkTitle ? `${post.space.title} · ` : ""}Revision {post.space.revision} · Visit Space ↗</small>
+                    </span>
+                  </a>
+                )}
+                <small>{post.demo ? "Demo profile · editorial preview" : "Hub note"}</small>
               </article>
             ))}
           </div>

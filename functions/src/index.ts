@@ -1,4 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
+import {
+  acceptsProfilePublication,
+  clearInactivePlacements,
+  discussionPage,
+  matchesGallerySettings,
+  matchesReplyAlert,
+  placementPatch,
+  profileVersion,
+  revisionPlacementMatches,
+} from "./hubSettings.js";
 export { getLieuvaAdminSession, getLieuvaAdminDashboard, runLieuvaAdminChecks, manageLieuvaAdminAccess } from "./adminConsole.js";
 export {
   creatorAttribution,
@@ -12,6 +22,11 @@ export {
   spaceSitemap,
 } from "./publicDelivery.js";
 import { PUBLIC_APP_URL, creatorDeliveryForHandle } from "./publicDelivery.js";
+import {
+  creatorFeedWindow,
+  parseCreatorSpaceReference,
+  projectCreatorPostSpace,
+} from "./creatorSpacePost.js";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import {
@@ -138,6 +153,7 @@ import {
 } from "./creatorIdentity.js";
 import {
   boundedModerationSourceReports,
+  creatorCommentModerationTarget,
   creatorPostModerationCaseId,
   creatorPostReportId,
   creatorReportPrincipal,
@@ -917,6 +933,7 @@ export const getMyLieuvaCreatorProfile = onCall(
     const profile = await db.collection("creatorProfiles").doc(creatorId).get();
     const parsed = parseCreatorProfileInput(profile.data());
     if (!parsed) return { profile: null, imageDataUrl: null, coverDataUrl: null };
+    parsed.updatedAt = profileVersion(profile.updateTime);
     if (request.data?.includeMedia !== true)
       return { profile: parsed, imageDataUrl: null, coverDataUrl: null };
 
@@ -991,7 +1008,7 @@ export const saveLieuvaCreatorProfile = onCall(
     if (!input) throw new HttpsError("invalid-argument", "Check the public profile fields and HTTPS links.");
     const proposedCreatorId = randomBytes(16).toString("hex");
     const now = Date.now();
-    await db.runTransaction(async (transaction) => {
+    const savedReference = await db.runTransaction(async (transaction) => {
       await assertAccountMutationAllowedInTransaction(transaction, uid);
       const ownerReference = db.collection("creatorAccountOwners").doc(uid);
       const ownerSnapshot = await transaction.get(ownerReference);
@@ -1006,6 +1023,16 @@ export const saveLieuvaCreatorProfile = onCall(
         transaction.get(handleReference),
         transaction.get(profileReference),
       ]);
+      if (input.profilePublic && profileSnapshot.data()?.profilePublic !== true) {
+        const lease = await transaction.get(accountMediaUploadLeaseReference(uid));
+        if ((timestampMilliseconds(lease.data()?.leaseExpiresAt) ?? 0) > Date.now()
+          || !acceptsProfilePublication(
+            profileSnapshot.data(),
+            profileVersion(profileSnapshot.updateTime),
+            request.data?.publicMediaConsent,
+          ))
+          throw new HttpsError("aborted", "Review the latest profile pictures before making this public.");
+      }
       const account = accountSnapshot.data();
       const currentHandle = typeof account?.currentHandle === "string" ? account.currentHandle : undefined;
       if (handleSnapshot.exists && handleSnapshot.data()?.creatorId !== creatorId)
@@ -1060,11 +1087,13 @@ export const saveLieuvaCreatorProfile = onCall(
           schemaVersion: 1,
         });
       }
+      return profileReference;
     });
-    const savedProfile = parseCreatorProfileInput((await db.collection("creatorProfiles")
-      .where("handle", "==", input.handle).limit(1).get()).docs[0]?.data())
-      ?? input;
-    return { profile: savedProfile, publicUrl: creatorCanonicalUrl(input.handle) };
+    const saved = await savedReference.get();
+    const savedProfile = parseCreatorProfileInput(saved.data());
+    if (!savedProfile) throw new HttpsError("aborted", "Reload your Creator profile to check the latest changes.");
+    savedProfile.updatedAt = profileVersion(saved.updateTime);
+    return { profile: savedProfile, publicUrl: creatorCanonicalUrl(savedProfile.handle) };
   },
 );
 
@@ -1340,35 +1369,73 @@ export const manageLieuvaCreatorFollow = onCall(
   },
 );
 
-/** A bounded, text-only public post. The transaction makes the cooldown
- * server-authoritative and prevents clients from writing Creator data directly. */
+/** Keep reads and interaction transactions subject to the same Space checks
+ * as feed projection. A stale attachment cannot be opened through a post ID. */
+async function creatorPostSpaceVisible(
+  creatorId: string,
+  post: FirebaseFirestore.DocumentData | undefined,
+  viewerCreatorId: unknown,
+  transaction?: Transaction,
+) {
+  if (!post || post.moderationStatus === "removed") return false;
+  if (post.space === undefined) return true;
+  const space = parseCreatorSpaceReference(post.space);
+  if (!space) return false;
+  const read = (ref: DocumentReference) => transaction ? transaction.get(ref) : ref.get();
+  const [account, gallery] = await Promise.all([
+    read(db.collection("creatorAccounts").doc(creatorId)),
+    read(db.collection("galleries").doc(space.id)),
+  ]);
+  const ownerId = account.data()?.ownerId;
+  if (typeof ownerId !== "string") return false;
+  if (projectCreatorPostSpace(space, gallery.data(), ownerId, "profile")) return true;
+  // An ID from an old notification does not authorize direct-share discussions.
+  if (typeof viewerCreatorId !== "string" || !projectCreatorPostSpace(space, gallery.data(), ownerId, "hub")) return false;
+  if (viewerCreatorId === creatorId) return true;
+  const follow = await read(db.collection("creatorFollows").doc(`${viewerCreatorId}_${creatorId}`));
+  return follow.data()?.followerCreatorId === viewerCreatorId && follow.data()?.followedCreatorId === creatorId;
+}
+
+/** Free notes and opt-in Space posts share the same server-enforced cooldown. */
 export const createLieuvaCreatorPost = onCall(
   { region: REGION, timeoutSeconds: 15, memory: "256MiB", enforceAppCheck: true },
   async (request) => {
     const uid = requireAccount(request.auth);
     const body = parseCreatorPostInput(request.data?.body);
     if (!body) throw new HttpsError("invalid-argument", "Write between 1 and 600 characters.");
+    const space = parseCreatorSpaceReference(request.data?.space);
+    if (request.data?.space !== undefined && !space)
+      throw new HttpsError("invalid-argument", "Choose a valid published Space and revision.");
     const owner = await db.collection("creatorAccountOwners").doc(uid).get();
     const creatorId = owner.data()?.creatorId;
     if (typeof creatorId !== "string")
       throw new HttpsError("failed-precondition", "Create your Creator profile before posting.");
     const profileReference = db.collection("creatorProfiles").doc(creatorId);
-    const profile = parseCreatorProfileInput((await profileReference.get()).data());
-    if (!isPublicCreatorProfile(profile))
-      throw new HttpsError("failed-precondition", "Make your Creator profile public before posting.");
     const accountReference = db.collection("creatorAccounts").doc(creatorId);
     const postReference = accountReference.collection("posts").doc();
     const createdAt = new Date();
-    await db.runTransaction(async (transaction) => {
+    const { profile, attachment } = await db.runTransaction(async (transaction) => {
       await assertAccountMutationAllowedInTransaction(transaction, uid);
-      const account = await transaction.get(accountReference);
+      const [account, currentProfile] = await Promise.all([
+        transaction.get(accountReference),
+        transaction.get(profileReference),
+      ]);
+      const profile = parseCreatorProfileInput(currentProfile.data());
+      if (!isPublicCreatorProfile(profile))
+        throw new HttpsError("failed-precondition", "Make your Creator profile public before posting.");
       if (account.data()?.ownerId !== uid)
         throw new HttpsError("permission-denied", "This Creator profile is not available to this account.");
       const lastPostAt = timestampMilliseconds(account.data()?.lastPostAt);
       if (lastPostAt !== undefined && createdAt.getTime() - lastPostAt < 30_000)
         throw new HttpsError("resource-exhausted", "Wait a moment before posting again.");
-      transaction.set(postReference, {
+      const attachment = space && projectCreatorPostSpace(
+        space, (await transaction.get(db.collection("galleries").doc(space.id))).data(), uid, "hub",
+      );
+      if (space && !attachment)
+        throw new HttpsError("failed-precondition", "Refresh My Spaces and select an available public revision you own.");
+      transaction.create(postReference, {
         body,
+        ...(space ? { space } : {}),
         createdAt: FieldValue.serverTimestamp(),
         reactionCount: 0,
         commentCount: 0,
@@ -1376,6 +1443,7 @@ export const createLieuvaCreatorPost = onCall(
         schemaVersion: 1,
       });
       transaction.set(accountReference, { lastPostAt: FieldValue.serverTimestamp() }, { merge: true });
+      return { profile, attachment };
     });
     return {
       post: {
@@ -1383,6 +1451,7 @@ export const createLieuvaCreatorPost = onCall(
         handle: profile.handle,
         displayName: profile.displayName,
         body,
+        ...(attachment ? { space: attachment } : {}),
         createdAt: createdAt.toISOString(),
         reactionCount: 0,
         commentCount: 0,
@@ -1420,7 +1489,8 @@ export const manageLieuvaCreatorPostInteraction = onCall(
     if (!isPublicCreatorProfile(targetProfile))
       throw new HttpsError("not-found", "Creator post not found.");
     const postReference = db.collection("creatorAccounts").doc(targetCreatorId).collection("posts").doc(postId);
-    if (!post.exists || post.data()?.moderationStatus === "removed")
+    if (!post.exists || post.data()?.moderationStatus === "removed"
+      || !await creatorPostSpaceVisible(targetCreatorId, post.data(), actorCreatorId))
       throw new HttpsError("not-found", "Creator post not found.");
 
     if (action === "report") {
@@ -1429,11 +1499,9 @@ export const manageLieuvaCreatorPostInteraction = onCall(
       // Keep legacy Creator-keyed report IDs stable. Accounts without a public
       // Creator identity still receive a private, deterministic reporting key.
       const reporterKey = creatorReportPrincipal(uid, actorCreatorId);
-      const reportId = creatorPostReportId(reporterKey, targetCreatorId, postId);
-      const computedCaseId = creatorPostModerationCaseId(targetCreatorId, postId);
-      const reportReference = db.collection("creatorReports").doc(reportId);
-      const caseReference = db.collection("moderationCases").doc(computedCaseId);
-      const eventReference = caseReference.collection("events").doc();
+      const commentId = request.data?.commentId;
+      if (commentId !== undefined && (typeof commentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(commentId)))
+        throw new HttpsError("invalid-argument", "Choose a valid comment to report.");
       const actionNow = Date.now();
       const rateReference = db.collection("creatorActionRateLimits")
         .doc(creatorActionRateId(uid, "report"));
@@ -1444,13 +1512,40 @@ export const manageLieuvaCreatorPostInteraction = onCall(
           uid,
           typeof targetAccount.data()?.ownerId === "string" ? targetAccount.data()!.ownerId : uid,
         );
+        const reply = commentId
+          ? await transaction.get(postReference.collection("comments").doc(commentId))
+          : undefined;
+        const commentTarget = commentId
+          ? creatorCommentModerationTarget(reporterKey, targetCreatorId, postId, commentId, reply?.data())
+          : null;
+        if (commentId && !commentTarget)
+          throw new HttpsError("not-found", "Comment not found.");
+        if (commentTarget) {
+          const author = await transaction.get(db.collection("creatorAccounts").doc(commentTarget.target.creatorId));
+          const authorUid = author.data()?.ownerId;
+          if (typeof authorUid !== "string") throw new HttpsError("not-found", "Comment not found.");
+          await assertAccountMutationAllowedInTransaction(transaction, authorUid);
+        }
+        const target = commentTarget?.target ?? { creatorId: targetCreatorId, postId };
+        const targetFields = {
+          targetKind: commentTarget?.targetKind ?? "creator-post",
+          targetCreatorId: target.creatorId,
+          postId,
+          ...(commentTarget ? { commentId, postCreatorId: targetCreatorId } : {}),
+        };
+        const reportId = commentTarget?.reportId ?? creatorPostReportId(reporterKey, targetCreatorId, postId);
+        const computedCaseId = commentTarget?.caseId ?? creatorPostModerationCaseId(targetCreatorId, postId);
+        const reportReference = db.collection("creatorReports").doc(reportId);
+        const caseReference = db.collection("moderationCases").doc(computedCaseId);
+        const eventReference = caseReference.collection("events").doc();
         const [currentPost, existingReport, existingCase, rateSnapshot] = await Promise.all([
           transaction.get(postReference),
           transaction.get(reportReference),
           transaction.get(caseReference),
           transaction.get(rateReference),
         ]);
-        if (!currentPost.exists || currentPost.data()?.moderationStatus === "removed")
+        if (!currentPost.exists || currentPost.data()?.moderationStatus === "removed"
+          || !await creatorPostSpaceVisible(targetCreatorId, currentPost.data(), actorCreatorId, transaction))
           throw new HttpsError("not-found", "Creator post not found.");
         const reportData = existingReport.data();
         const caseData = existingCase.data();
@@ -1466,9 +1561,7 @@ export const manageLieuvaCreatorPostInteraction = onCall(
         transaction.set(reportReference, {
           ...(existingReport.exists ? {} : {
             ...(typeof actorCreatorId === "string" ? { reporterCreatorId: actorCreatorId } : {}),
-            targetCreatorId,
-            postId,
-            targetKind: "creator-post",
+            ...targetFields,
             firstReportedAt: FieldValue.serverTimestamp(),
             createdAt: FieldValue.serverTimestamp(),
           }),
@@ -1478,10 +1571,8 @@ export const manageLieuvaCreatorPostInteraction = onCall(
         }, { merge: true });
         transaction.set(caseReference, {
           ...(existingCase.exists ? {} : {
-            targetKind: "creator-post",
-            target: { creatorId: targetCreatorId, postId },
-            targetCreatorId,
-            postId,
+            ...targetFields,
+            target,
             status: "received",
             openedAt: FieldValue.serverTimestamp(),
           }),
@@ -1507,29 +1598,48 @@ export const manageLieuvaCreatorPostInteraction = onCall(
           createdAt: FieldValue.serverTimestamp(),
           schemaVersion: 1,
         });
-        return { repeated: existingReport.exists };
+        return { repeated: existingReport.exists, receiptId: eventReference.id };
       });
       logger.info("creator_report_received", {
         schema: "lieuva_moderation_intake_v1",
         reason,
         repeated: intake.repeated,
       });
-      return { reported: true, receiptId: eventReference.id };
+      return { reported: true, receiptId: intake.receiptId };
     }
 
     if (typeof actorCreatorId !== "string")
       throw new HttpsError("failed-precondition", "Create your Creator profile before joining the conversation.");
-    const actorProfile = parseCreatorProfileInput(
-      (await db.collection("creatorProfiles").doc(actorCreatorId).get()).data(),
-    );
-    if (!isPublicCreatorProfile(actorProfile))
-      throw new HttpsError("failed-precondition", "Make your Creator profile public before joining the conversation.");
-    const [outgoingBlock, incomingBlock] = await Promise.all([
-      db.collection("creatorBlocks").doc(`${actorCreatorId}_${targetCreatorId}`).get(),
-      db.collection("creatorBlocks").doc(`${targetCreatorId}_${actorCreatorId}`).get(),
-    ]);
-    if (outgoingBlock.exists || incomingBlock.exists)
-      throw new HttpsError("failed-precondition", "This Creator connection is blocked.");
+    const verifyParticipants = async (transaction: Transaction, replyAuthor?: string) => {
+      const others = [...new Set([targetCreatorId, ...(replyAuthor ? [replyAuthor] : [])])];
+      const [currentOwner, currentHandle, ...profiles] = await Promise.all([
+        transaction.get(actorOwner.ref),
+        transaction.get(targetHandle.ref),
+        ...[actorCreatorId, ...others].map((id) => transaction.get(db.collection("creatorProfiles").doc(id))),
+      ]);
+      if (currentOwner.data()?.creatorId !== actorCreatorId || currentHandle.data()?.creatorId !== targetCreatorId)
+        throw new HttpsError("not-found", "This discussion is no longer available.");
+      const actorProfile = parseCreatorProfileInput(profiles[0].data());
+      if (!isPublicCreatorProfile(actorProfile))
+        throw new HttpsError("failed-precondition", "Make your Creator profile public before joining the conversation.");
+      const peers = profiles.slice(1).map((snapshot) => parseCreatorProfileInput(snapshot.data()));
+      if (peers.some((profile) => !isPublicCreatorProfile(profile)))
+        throw new HttpsError("not-found", "This discussion is no longer available.");
+      if (replyAuthor && replyAuthor !== targetCreatorId && replyAuthor !== actorCreatorId) {
+        const recipient = await transaction.get(db.collection("creatorAccounts").doc(replyAuthor));
+        const recipientUid = recipient.data()?.ownerId;
+        if (typeof recipientUid !== "string")
+          throw new HttpsError("not-found", "This discussion is no longer available.");
+        await assertAccountMutationAllowedInTransaction(transaction, recipientUid);
+      }
+      const blocks = await Promise.all(others.flatMap((id) => [
+        transaction.get(db.collection("creatorBlocks").doc(actorCreatorId + "_" + id)),
+        transaction.get(db.collection("creatorBlocks").doc(id + "_" + actorCreatorId)),
+      ]));
+      if (blocks.some((block) => block.exists))
+        throw new HttpsError("failed-precondition", "This Creator connection is blocked.");
+      return { actorProfile, replyProfile: replyAuthor ? peers[others.indexOf(replyAuthor)] : undefined };
+    };
 
     if (action === "comment") {
       const body = parseCreatorCommentInput(request.data?.body);
@@ -1571,7 +1681,8 @@ export const manageLieuvaCreatorPostInteraction = onCall(
           transaction.get(rateReference),
           parentCommentReference ? transaction.get(parentCommentReference) : Promise.resolve(undefined),
         ]);
-        if (!currentPost.exists || currentPost.data()?.moderationStatus === "removed")
+        if (!currentPost.exists || currentPost.data()?.moderationStatus === "removed"
+          || !await creatorPostSpaceVisible(targetCreatorId, currentPost.data(), actorCreatorId, transaction))
           throw new HttpsError("not-found", "Creator post not found.");
         if (parentCommentReference && (!parentCommentSnapshot?.exists || parentCommentSnapshot.data()?.moderationStatus === "removed"))
           throw new HttpsError("not-found", "The comment you are replying to is no longer available.");
@@ -1579,23 +1690,32 @@ export const manageLieuvaCreatorPostInteraction = onCall(
         const replyTargetCreatorId = typeof parentComment?.authorCreatorId === "string"
           ? parentComment.authorCreatorId
           : undefined;
-        const replyToHandle = parentCommentId && typeof parentComment?.authorHandle === "string"
-          ? parentComment.authorHandle
-          : undefined;
-        const replyToDisplayName = parentCommentId && typeof parentComment?.authorDisplayName === "string"
-          ? parentComment.authorDisplayName
-          : undefined;
+        if (parentCommentId && !replyTargetCreatorId)
+          throw new HttpsError("not-found", "The comment you are replying to is no longer available.");
+        const { actorProfile, replyProfile } = await verifyParticipants(transaction, replyTargetCreatorId);
+        const replyToHandle = replyProfile?.handle;
+        const replyToDisplayName = replyProfile?.displayName;
         const lastCommentAt = timestampMilliseconds(actorAccount.data()?.lastCommentAt);
         if (lastCommentAt !== undefined && actionNow - lastCommentAt < 15_000)
           throw new HttpsError("resource-exhausted", "Wait a moment before commenting again.");
         const rate = creatorActionRateState("comment", actorCreatorId, actionNow, rateSnapshot.data());
         const commentCount = Math.max(0, Number.isSafeInteger(currentPost.data()?.commentCount) ? currentPost.data()!.commentCount : 0);
+        const replyNotificationId = replyTargetCreatorId && replyTargetCreatorId !== targetCreatorId
+          ? creatorNotificationAggregateId({
+              kind: "comment",
+              actorCreatorId,
+              targetCreatorId: replyTargetCreatorId,
+              resourceId: postId,
+              now: actionNow,
+            })
+          : undefined;
         transaction.create(commentReference, {
           authorCreatorId: actorCreatorId,
           authorHandle: actorProfile.handle,
           authorDisplayName: actorProfile.displayName,
           body,
           ...(parentCommentId ? { parentCommentId } : {}),
+          ...(replyNotificationId ? { replyNotificationId } : {}),
           ...(replyToHandle ? { replyToHandle } : {}),
           ...(replyToDisplayName ? { replyToDisplayName } : {}),
           moderationStatus: "published",
@@ -1610,38 +1730,36 @@ export const manageLieuvaCreatorPostInteraction = onCall(
           actorCreatorId,
           actorHandle: actorProfile.handle,
           actorDisplayName: actorProfile.displayName,
+          postCreatorId: targetCreatorId,
+          commentId: commentReference.id,
           postId,
           bodyPreview: body.slice(0, 100),
         }), { merge: true });
-        if (replyTargetCreatorId && replyTargetCreatorId !== targetCreatorId) {
+        if (replyTargetCreatorId && replyNotificationId) {
           const replyNotificationReference = db.collection("creatorNotifications")
             .doc(replyTargetCreatorId)
             .collection("items")
-            .doc(creatorNotificationAggregateId({
-              kind: "comment",
-              actorCreatorId,
-              targetCreatorId: replyTargetCreatorId,
-              resourceId: postId,
-              now: actionNow,
-            }));
+            .doc(replyNotificationId);
           transaction.set(replyNotificationReference, {
             ...notificationAggregatePatch({
               kind: "comment",
               actorCreatorId,
               actorHandle: actorProfile.handle,
               actorDisplayName: actorProfile.displayName,
+              postCreatorId: targetCreatorId,
+              commentId: commentReference.id,
               postId,
               bodyPreview: body.slice(0, 100),
             }),
             replyToCommentId: parentCommentId,
           }, { merge: true });
         }
-        return { replyToHandle, replyToDisplayName };
+        return { actorProfile, replyToHandle, replyToDisplayName };
       });
       return { comment: {
         id: commentReference.id,
-        handle: actorProfile.handle,
-        displayName: actorProfile.displayName,
+        handle: commentResult.actorProfile.handle,
+        displayName: commentResult.actorProfile.displayName,
         body,
         createdAt: new Date().toISOString(),
         ...(parentCommentId ? { parentCommentId } : {}),
@@ -1676,16 +1794,24 @@ export const manageLieuvaCreatorPostInteraction = onCall(
         transaction.get(reactionReference),
         transaction.get(rateReference),
       ]);
-      if (!currentPost.exists || currentPost.data()?.moderationStatus === "removed")
+      if (!currentPost.exists || currentPost.data()?.moderationStatus === "removed"
+          || !await creatorPostSpaceVisible(targetCreatorId, currentPost.data(), actorCreatorId, transaction))
         throw new HttpsError("not-found", "Creator post not found.");
+      const { actorProfile } = await verifyParticipants(transaction);
       const currentCount = Math.max(0, Number.isSafeInteger(currentPost.data()?.reactionCount) ? currentPost.data()!.reactionCount : 0);
       if (action === "react" && !currentReaction.exists) {
         const rate = creatorActionRateState("reaction", actorCreatorId, actionNow, rateSnapshot.data());
-        transaction.create(reactionReference, { creatorId: actorCreatorId, createdAt: FieldValue.serverTimestamp(), schemaVersion: 1 });
+        transaction.create(reactionReference, {
+          creatorId: actorCreatorId,
+          notificationId: reactionNotificationReference.id,
+          createdAt: FieldValue.serverTimestamp(),
+          schemaVersion: 1,
+        });
         transaction.set(postReference, { reactionCount: currentCount + 1 }, { merge: true });
         transaction.set(rate.reference, rate.patch, { merge: true });
         transaction.set(reactionNotificationReference, notificationAggregatePatch({
           kind: "reaction",
+          postCreatorId: targetCreatorId,
           actorCreatorId,
           actorHandle: actorProfile.handle,
           actorDisplayName: actorProfile.displayName,
@@ -1694,6 +1820,10 @@ export const manageLieuvaCreatorPostInteraction = onCall(
         return { reacted: true, reactionCount: currentCount + 1, changed: true };
       }
       if (action === "unreact" && currentReaction.exists) {
+        const notificationId = currentReaction.data()?.notificationId;
+        if (typeof notificationId === "string" && /^[a-f0-9]{64}$/.test(notificationId))
+          transaction.delete(reactionNotificationReference.parent.doc(notificationId));
+        else transaction.delete(reactionNotificationReference);
         transaction.delete(reactionReference);
         transaction.set(postReference, { reactionCount: Math.max(0, currentCount - 1) }, { merge: true });
         return { reacted: false, reactionCount: Math.max(0, currentCount - 1), changed: true };
@@ -1776,29 +1906,51 @@ export const getMyLieuvaCreatorHome = onCall(
     const owner = await db.collection("creatorAccountOwners").doc(uid).get();
     const creatorId = owner.data()?.creatorId;
     if (typeof creatorId !== "string") return { schemaVersion: 1, following: [], updates: [], posts: [], notifications: [] };
-    const [follows, blocks, notificationsSnapshot] = await Promise.all([
+    const requestedId = request.data?.postId;
+    const requestedHandle = normalizeCreatorHandle(request.data?.postHandle);
+    if ((requestedId !== undefined && (typeof requestedId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(requestedId)))
+      || (request.data?.postHandle !== undefined && !requestedHandle))
+      throw new HttpsError("invalid-argument", "Choose a valid Creator discussion.");
+    const [follows, notificationsSnapshot, requestedCreator] = await Promise.all([
       db.collection("creatorFollows").where("followerCreatorId", "==", creatorId).limit(50).get(),
-      db.collection("creatorBlocks").where("blockerCreatorId", "==", creatorId).limit(100).get(),
       db.collection("creatorNotifications").doc(creatorId).collection("items").orderBy("createdAt", "desc").limit(20).get(),
+      requestedId && requestedHandle ? db.collection("creatorHandles").doc(requestedHandle).get() : undefined,
     ]);
-    const blockedIds = new Set(blocks.docs.map((document) => document.data().blockedCreatorId).filter((value): value is string => typeof value === "string"));
-    const followedIds = follows.docs
+    const safeId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+    const requestedCreatorId = requestedHandle
+      ? requestedCreator?.data()?.creatorId
+      : notificationsSnapshot.docs.find((entry) => entry.data().postId === requestedId)?.data().postCreatorId ?? creatorId;
+    const followedIds = new Set(follows.docs
       .map((document) => document.data().followedCreatorId)
-      .filter((value): value is string => typeof value === "string" && !blockedIds.has(value));
-    const profiles = await Promise.all(followedIds.map((id) => db.collection("creatorProfiles").doc(id).get()));
-    const parsedFollowedProfiles = profiles.map((snapshot) => ({
-      creatorId: snapshot.id,
-      profile: parseCreatorProfileInput(snapshot.data()),
+      .filter(safeId));
+    if (requestedId && safeId(requestedCreatorId) && requestedCreatorId !== creatorId && !followedIds.has(requestedCreatorId)) {
+      const follow = await db.collection("creatorFollows").doc(`${creatorId}_${requestedCreatorId}`).get();
+      if (follow.data()?.followerCreatorId === creatorId && follow.data()?.followedCreatorId === requestedCreatorId)
+        followedIds.add(requestedCreatorId);
+    }
+    // Test both directions for every candidate, including old notifications.
+    // A block outside a global query window must still count.
+    const peers = [...new Set([...followedIds, ...notificationsSnapshot.docs
+      .flatMap((entry) => [entry.data().actorCreatorId, entry.data().postCreatorId]).filter(safeId)])]
+      .filter((id) => id !== creatorId);
+    const [profiles, blocks] = await Promise.all([
+      db.getAll(...[creatorId, ...peers].map((id) => db.collection("creatorProfiles").doc(id))),
+      peers.length ? db.getAll(...peers.flatMap((id) => [
+        db.collection("creatorBlocks").doc(`${creatorId}_${id}`),
+        db.collection("creatorBlocks").doc(`${id}_${creatorId}`),
+      ])) : [],
+    ]);
+    const blockedIds = new Set(blocks.flatMap((block, i) => block.exists ? [peers[Math.floor(i / 2)]] : []));
+    const visibleProfiles = new Map(profiles.flatMap((snapshot) => {
+      const profile = parseCreatorProfileInput(snapshot.data());
+      return !blockedIds.has(snapshot.id) && isPublicCreatorProfile(profile) ? [[snapshot.id, profile] as const] : [];
     }));
-    const publicProfiles = parsedFollowedProfiles
-      .map(({ profile }) => profile)
-      .filter(isPublicCreatorProfile);
-    const ownProfile = parseCreatorProfileInput((await db.collection("creatorProfiles").doc(creatorId).get()).data());
-    const feedProfiles = [
-      ...(isPublicCreatorProfile(ownProfile) ? [ownProfile] : []),
-      ...publicProfiles,
-    ].filter((profile, index, profilesValue) => profilesValue.findIndex((candidate) => candidate.handle === profile.handle) === index);
-    const feedDeliveries = await Promise.all(feedProfiles.map((profile) => creatorDeliveryForHandle(profile.handle)));
+    const feedProfiles = [...visibleProfiles].filter(([id]) => id === creatorId || followedIds.has(id));
+    const publicProfiles = feedProfiles.flatMap(([id, profile]) => id === creatorId ? [] : [profile]);
+    const feedDeliveries = await Promise.all(feedProfiles.map(([id, profile]) => creatorDeliveryForHandle(profile.handle, {
+      creatorId: id,
+      ...(requestedId && requestedCreatorId === id ? { postId: requestedId } : {}),
+    })));
     const followedHandles = new Set(publicProfiles.map((profile) => profile.handle));
     const deliveries = feedDeliveries.filter((delivery) => delivery.kind === "public" && followedHandles.has(delivery.profile.handle));
     const following = publicProfiles.map((profile) => ({
@@ -1817,15 +1969,12 @@ export const getMyLieuvaCreatorHome = onCall(
       : [])
       .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""))
       .slice(0, 24);
-    const posts = feedDeliveries.flatMap((delivery) => delivery.kind === "public" ? delivery.posts : [])
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-      .slice(0, 30);
+    const allPosts = feedDeliveries.flatMap((delivery) => delivery.kind === "public" ? delivery.posts : []);
+    const target = visibleProfiles.get(requestedCreatorId);
+    const posts = creatorFeedWindow(allPosts, requestedId && target ? { id: requestedId, handle: target.handle } : undefined);
     let postsWithViewerState = posts;
     if (request.data?.includeViewerState === true) {
-      const creatorIdsByHandle = new Map<string, string>();
-      if (isPublicCreatorProfile(ownProfile)) creatorIdsByHandle.set(ownProfile.handle, creatorId);
-      for (const { creatorId: followedCreatorId, profile } of parsedFollowedProfiles)
-        if (isPublicCreatorProfile(profile)) creatorIdsByHandle.set(profile.handle, followedCreatorId);
+      const creatorIdsByHandle = new Map(feedProfiles.map(([id, profile]) => [profile.handle, id]));
       const reactionLookups = posts.flatMap((post, index) => {
         const postCreatorId = creatorIdsByHandle.get(post.handle);
         return postCreatorId ? [{
@@ -1847,8 +1996,24 @@ export const getMyLieuvaCreatorHome = onCall(
       const data = document.data();
       const createdAt = timestampMilliseconds(data.createdAt);
       if (createdAt === undefined) return [];
-      const notification = creatorNotificationProjection(data, new Date(createdAt).toISOString());
-      return notification ? [{ id: document.id, ...notification }] : [];
+      const actor = visibleProfiles.get(data.actorCreatorId);
+      if (!actor || blockedIds.has(data.postCreatorId)) return [];
+      const publisher = visibleProfiles.get(data.postCreatorId ?? creatorId);
+      const available = publisher && allPosts.some((post) => post.id === data.postId && post.handle === publisher.handle);
+      // Old previews may describe a deleted comment or a withdrawn Space.
+      // Read the live discussion when the recipient opens it.
+      const notification = creatorNotificationProjection({
+        ...data,
+        bodyPreview: undefined,
+        actorHandle: actor.handle,
+        actorDisplayName: actor.displayName,
+      }, new Date(createdAt).toISOString());
+      return notification ? [{
+        id: document.id,
+        ...notification,
+        ...(notification.postId && publisher ? { postHandle: publisher.handle } : {}),
+        ...(available && safeId(data.commentId) ? { commentId: data.commentId } : {}),
+      }] : [];
     });
     return { schemaVersion: 1, following, updates, posts: postsWithViewerState, notifications };
   },
@@ -1865,7 +2030,14 @@ export const getLieuvaCreatorPostComments = onCall(
       ? request.data.postId
       : null;
     if (!handle || !postId) throw new HttpsError("invalid-argument", "Choose a valid Creator discussion.");
-    const handleSnapshot = await db.collection("creatorHandles").doc(handle).get();
+    const before = request.data?.beforeCommentId;
+    if (before !== undefined && (typeof before !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(before)))
+      throw new HttpsError("invalid-argument", "Choose a valid discussion cursor.");
+    const [handleSnapshot, owner] = await Promise.all([
+      db.collection("creatorHandles").doc(handle).get(),
+      db.collection("creatorAccountOwners").doc(uid).get(),
+    ]);
+    const viewer = owner.data()?.creatorId;
     const targetCreatorId = handleSnapshot.data()?.creatorId;
     if (typeof targetCreatorId !== "string") throw new HttpsError("not-found", "Creator post not found.");
     const postReference = db.collection("creatorAccounts").doc(targetCreatorId).collection("posts").doc(postId);
@@ -1875,16 +2047,61 @@ export const getLieuvaCreatorPostComments = onCall(
     ]);
     if (!isPublicCreatorProfile(parseCreatorProfileInput(profileSnapshot.data()))
       || !postSnapshot.exists
-      || postSnapshot.data()?.moderationStatus === "removed")
+      || !await creatorPostSpaceVisible(targetCreatorId, postSnapshot.data(), viewer))
       throw new HttpsError("not-found", "Creator post not found.");
-    const snapshot = await postReference.collection("comments").orderBy("createdAt", "asc").limit(100).get();
-    const comments = snapshot.docs.flatMap((document) => {
-      const createdAt = timestampMilliseconds(document.data().createdAt);
-      if (createdAt === undefined) return [];
-      const projected = creatorCommentProjection(document.id, document.data(), new Date(createdAt).toISOString());
+    const collection = postReference.collection("comments");
+    let query = collection.orderBy("createdAt", "desc");
+    if (before) {
+      const cursor = await collection.doc(before).get();
+      if (!cursor.exists || !cursor.data()?.createdAt)
+        throw new HttpsError("not-found", "Refresh this discussion before loading more replies.");
+      query = query.startAfter(cursor);
+    }
+    const { documents, ...pagination } = discussionPage((await query.limit(101).get()).docs);
+    // Hydrate only distinct members on this page. Revoking visibility or
+    // blocking someone also hides their comments on third-party posts.
+    const authors = new Set<string>([targetCreatorId]);
+    for (const document of documents) {
+      const author = document.data().authorCreatorId;
+      if (typeof author === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(author)) authors.add(author);
+    }
+    const otherAuthors = [...authors].filter((id) => id !== viewer);
+    const [profiles, blocks] = await Promise.all([
+      db.getAll(...Array.from(authors, (id) => db.collection("creatorProfiles").doc(id))),
+      typeof viewer === "string" && otherAuthors.length ? db.getAll(...otherAuthors.flatMap((id) => [
+        db.collection("creatorBlocks").doc(viewer + "_" + id),
+        db.collection("creatorBlocks").doc(id + "_" + viewer),
+      ])) : [],
+    ]);
+    const blocked = new Set(blocks.filter((doc) => doc.exists).map((doc) => doc.id));
+    const visible = new Map(profiles.flatMap((document) => {
+      const profile = parseCreatorProfileInput(document.data());
+      if (!isPublicCreatorProfile(profile) || blocked.has(viewer + "_" + document.id)
+        || blocked.has(document.id + "_" + viewer)) return [];
+      return [[document.id, profile] as const];
+    }));
+    if (!visible.has(targetCreatorId)) throw new HttpsError("not-found", "Creator post not found.");
+    const pageAuthors = new Map(documents.flatMap((document) => {
+      const data = document.data();
+      const author = visible.get(data.authorCreatorId);
+      return author && data.moderationStatus !== "removed" ? [[document.id, author] as const] : [];
+    }));
+    const comments = documents.flatMap((document) => {
+      const data = document.data();
+      const createdAt = timestampMilliseconds(data.createdAt);
+      const author = pageAuthors.get(document.id);
+      if (createdAt === undefined || !author) return [];
+      const parent = pageAuthors.get(data.parentCommentId);
+      const projected = creatorCommentProjection(document.id, {
+        ...data,
+        authorHandle: author.handle,
+        authorDisplayName: author.displayName,
+        replyToHandle: parent?.handle,
+        replyToDisplayName: parent?.displayName,
+      }, new Date(createdAt).toISOString());
       return projected ? [projected] : [];
     });
-    return { comments };
+    return { comments, ...pagination };
   },
 );
 
@@ -3332,8 +3549,12 @@ async function processSubmittedReports(state: AccountDeletionJobState, field: "r
 async function processReportsAgainstDeletedCreator(state: AccountDeletionJobState) {
   if (!state.creatorId) return advanceAccountDeletionPhase(state);
   await assertDeletionCreatorOwnership(state);
-  const candidates = (await db.collection("creatorReports")
+  // A reported reply belongs to a thread whose owner can be a different
+  // account. Pseudonymize only the identity currently being deleted.
+  let candidates = (await db.collection("creatorReports")
     .where("targetCreatorId", "==", state.creatorId).limit(100).get()).docs;
+  if (!candidates.length) candidates = (await db.collection("creatorReports")
+    .where("postCreatorId", "==", state.creatorId).limit(100).get()).docs;
   if (!candidates.length) return advanceAccountDeletionPhase(state);
   const targetPseudonym = `deleted-${createHash("sha256")
     .update(`creator:${state.deletionId}`).digest("hex").slice(0, 32)}`;
@@ -3344,7 +3565,8 @@ async function processReportsAgainstDeletedCreator(state: AccountDeletionJobStat
     ]);
     if (job.data()?.deletionId !== state.deletionId) return;
     const existing = reports.filter((report) =>
-      report.exists && report.data()?.targetCreatorId === state.creatorId);
+      report.exists && (report.data()?.targetCreatorId === state.creatorId
+        || report.data()?.postCreatorId === state.creatorId));
     const migrations = existing.map((report) => ({
       report,
       destination: db.collection("creatorReports").doc(
@@ -3362,8 +3584,10 @@ async function processReportsAgainstDeletedCreator(state: AccountDeletionJobStat
     for (const { report, destination } of migrations) {
       transaction.create(destination, {
         ...report.data(),
-        targetCreatorId: targetPseudonym,
-        targetDeleted: true,
+        ...(report.data()?.targetCreatorId === state.creatorId
+          ? { targetCreatorId: targetPseudonym, targetDeleted: true } : {}),
+        ...(report.data()?.postCreatorId === state.creatorId
+          ? { postCreatorId: targetPseudonym, postOwnerDeleted: true } : {}),
         targetPseudonymVersion: 1,
         targetDeletedAt: FieldValue.serverTimestamp(),
       });
@@ -3377,13 +3601,18 @@ async function processReportsAgainstDeletedCreator(state: AccountDeletionJobStat
           .filter((value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value))
           .map((reportId: string) => reportIdReplacements.get(reportId) ?? reportId)
         : undefined;
+      const deletingAuthor = moderationCase.data()?.targetCreatorId === state.creatorId
+        || target?.creatorId === state.creatorId;
+      const deletingThreadOwner = moderationCase.data()?.postCreatorId === state.creatorId
+        || target?.postCreatorId === state.creatorId;
       transaction.set(moderationCase.ref, {
-        targetCreatorId: targetPseudonym,
+        ...(deletingAuthor ? { targetCreatorId: targetPseudonym, targetDeleted: true } : {}),
+        ...(deletingThreadOwner ? { postCreatorId: targetPseudonym, postOwnerDeleted: true } : {}),
         target: {
           ...(target && typeof target === "object" && !Array.isArray(target) ? target : {}),
-          creatorId: targetPseudonym,
+          ...(deletingAuthor ? { creatorId: targetPseudonym } : {}),
+          ...(deletingThreadOwner ? { postCreatorId: targetPseudonym } : {}),
         },
-        targetDeleted: true,
         targetPseudonymVersion: 1,
         targetDeletedAt: FieldValue.serverTimestamp(),
         ...(sourceReportIds ? { sourceReportIds: [...new Set(sourceReportIds)].slice(0, 50) } : {}),
@@ -3395,6 +3624,39 @@ async function processReportsAgainstDeletedCreator(state: AccountDeletionJobStat
       updatedAt: FieldValue.serverTimestamp(),
     });
   });
+}
+
+/** A reply can notify someone other than the post owner and actor. Resolve
+ * only the aliases on this bounded comment page. Verify the exact thread
+ * before removing an aggregate, including after a handle was reassigned. */
+async function ownedThreadReplyAlerts(
+  comments: QueryDocumentSnapshot[],
+  postCreatorId: string,
+  postId: string,
+) {
+  const handles = new Map<string, Set<string>>();
+  for (const comment of comments) {
+    const { replyToHandle, replyNotificationId } = comment.data();
+    const handle = normalizeCreatorHandle(replyToHandle);
+    if (!handle || typeof replyNotificationId !== "string" || !/^[a-f0-9]{64}$/.test(replyNotificationId)) continue;
+    const ids = handles.get(handle) ?? new Set<string>();
+    ids.add(replyNotificationId);
+    handles.set(handle, ids);
+  }
+  if (!handles.size) return [];
+  const recipients = await db.getAll(...Array.from(handles.keys(), (handle) => db.collection("creatorHandles").doc(handle)));
+  const references = new Map<string, DocumentReference>();
+  for (const recipient of recipients) {
+    const creatorId = recipient.data()?.creatorId;
+    if (typeof creatorId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(creatorId)) continue;
+    for (const id of handles.get(recipient.id) ?? []) {
+      const ref = db.collection("creatorNotifications").doc(creatorId).collection("items").doc(id);
+      references.set(ref.path, ref);
+    }
+  }
+  if (!references.size) return [];
+  const alerts = await db.getAll(...references.values());
+  return alerts.filter((alert) => matchesReplyAlert(alert.data(), postCreatorId, postId));
 }
 
 async function processOwnedCreatorPosts(state: AccountDeletionJobState) {
@@ -3448,8 +3710,12 @@ async function processOwnedCreatorPosts(state: AccountDeletionJobState) {
         currentPostStage: stage === "comments" ? "reactions" : "delete",
       });
     } else {
+      const alerts = stage === "comments"
+        ? await ownedThreadReplyAlerts(page.docs, state.creatorId, state.currentPostId)
+        : [];
       const batch = db.batch();
       page.docs.forEach((document) => batch.delete(document.ref));
+      alerts.forEach((alert) => batch.delete(alert.ref));
       await batch.commit();
     }
     return;
@@ -4286,6 +4552,7 @@ export const finalizeAuraGalleryPublication = onCall(
           ...distribution,
           guestPublication: permit.permit.guestPublication === true,
           creatorProfileListed: permit.permit.guestPublication === true ? false : distribution.creatorProfileListed,
+          ...clearInactivePlacements(permit.visibility, permit.visibility),
           // Image inspection proves file safety, not editorial quality. New
           // publications stay outside Discover and search indexing until the
           // reviewed-content operator workflow approves this exact revision.
@@ -4422,6 +4689,8 @@ export const beginAuraGalleryRevision = onCall(
         revisionId,
         baseRevision,
         visibility: authorization.visibility,
+        exploreListed: authorization.exploreListed,
+        creatorProfileListed: authorization.creatorProfileListed,
         retention: authorization.retention,
         expiresAt: new Date(authorization.expiresAtMs),
         permitExpiresAt,
@@ -4535,6 +4804,8 @@ export const finalizeAuraGalleryRevision = onCall(
         expectedRevision: baseRevision,
         now: Date.now(),
       });
+      if (!revisionPlacementMatches(latestPermit.data(), latestAuthorization))
+        throw new HttpsError("aborted", "The Space audience changed. Review access before publishing again.");
       if (draft.templateId !== latestAuthorization.templateId)
         throw new HttpsError("failed-precondition", "A published Space cannot change templates.");
       revisionPermitFrom(latestPermit.data(), {
@@ -4595,6 +4866,8 @@ export const finalizeAuraGalleryRevision = onCall(
           expectedRevision: baseRevision,
           now: Date.now(),
         });
+        if (!revisionPlacementMatches(latestPermit.data(), latestAuthorization))
+          throw new HttpsError("aborted", "The Space audience changed. Review access before publishing again.");
         if (draft.templateId !== latestAuthorization.templateId)
           throw new HttpsError("failed-precondition", "A published Space cannot change templates.");
         revisionPermitFrom(latestPermit.data(), {
@@ -4635,6 +4908,7 @@ export const finalizeAuraGalleryRevision = onCall(
           accessVersion: latestAuthorization.accessVersion,
           exploreListed: latestAuthorization.exploreListed,
           creatorProfileListed: latestAuthorization.creatorProfileListed,
+          ...clearInactivePlacements(latestAuthorization.visibility, latestAuthorization.visibility),
           guestPublication: latestAuthorization.guestPublication,
           // Any content revision invalidates the previous editorial review.
           // The direct public link remains available while re-review is pending.
@@ -4730,6 +5004,8 @@ export const manageAuraGalleryLifecycle = onCall(
       const data = snapshot.data()!;
       if (data.ownerId !== uid)
         throw new HttpsError("permission-denied", "Only the Space Owner can change its lifecycle.");
+      if (!matchesGallerySettings(data, request.data))
+        throw new HttpsError("aborted", "This Space changed. Reload your Spaces and review the current settings.");
       const status = typeof data.lifecycleStatus === "string" ? data.lifecycleStatus : "active";
       const now = new Date();
       if (status === "purging")
@@ -4788,15 +5064,13 @@ export const manageAuraGalleryLifecycle = onCall(
       if (status === "trashed")
         throw new HttpsError("failed-precondition", "Restore this Space before changing it.");
       if (action === "distribution") {
-        const exploreListed = request.data?.exploreListed;
-        const creatorProfileListed = request.data?.creatorProfileListed;
-        if (typeof exploreListed !== "boolean" || typeof creatorProfileListed !== "boolean")
-          throw new HttpsError("invalid-argument", "Invalid Space placement settings.");
-        if (data.guestPublication === true && creatorProfileListed)
-          throw new HttpsError("invalid-argument", "Guest Spaces cannot appear on a Creator profile.");
+        if (data.visibility !== "public" || status !== "active"
+          || (timestampMilliseconds(data.expiresAt) ?? 0) <= now.getTime())
+          throw new HttpsError("failed-precondition", "Only active, public Spaces support placement.");
+        const patch = placementPatch(data, request.data);
+        if (!patch) throw new HttpsError("invalid-argument", "Invalid Space placement settings.");
         transaction.update(galleryReference, {
-          exploreListed,
-          creatorProfileListed,
+          ...patch,
           discoverEligible: discoveryApprovalAfterMutation(data.discoverEligible, "distribution"),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -4826,6 +5100,7 @@ export const manageAuraGalleryLifecycle = onCall(
           throw new HttpsError("invalid-argument", "Invalid Space visibility.");
         transaction.update(galleryReference, {
           visibility,
+          ...clearInactivePlacements(data.visibility, visibility),
           // A visibility transition never grants editorial approval. Moving a
           // Space back to public requires the ordinary operator review.
           discoverEligible: visibility === data.visibility

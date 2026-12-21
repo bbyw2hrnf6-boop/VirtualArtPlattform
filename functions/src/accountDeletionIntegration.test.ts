@@ -122,6 +122,10 @@ describe("account deletion integration contract", () => {
       deletion.indexOf("async function processOwnedCreatorPosts"),
     );
     expect(reportsAgainst).toContain('where("targetCreatorId", "==", state.creatorId)');
+    expect(reportsAgainst).toContain('where("postCreatorId", "==", state.creatorId)');
+    expect(reportsAgainst).toContain('postCreatorId: targetPseudonym, postOwnerDeleted: true');
+    expect(reportsAgainst).toContain("deletingAuthor ? { creatorId: targetPseudonym }");
+    expect(reportsAgainst).toContain("deletingThreadOwner ? { postCreatorId: targetPseudonym }");
     expect(reportsAgainst).toContain('collection("moderationCases")');
     expect(reportsAgainst).toContain("targetPseudonym");
     expect(reportsAgainst).toContain("targetDeleted: true");

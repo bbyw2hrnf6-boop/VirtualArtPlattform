@@ -3,6 +3,8 @@ import {
   assertExecutionGuard,
   buildModerationActionPlan,
   MODERATION_ACTIONS,
+  moderationContentTarget,
+  decodeFirestoreDocument,
   parseFlags,
   reportModerationCaseId,
   runtimeOperatorClient,
@@ -27,6 +29,7 @@ Environment:
   MODERATION_OPERATOR_ID       required opaque operator identifier
 
 Report actions:
+  For comment cases, use remove-comment or restore-comment with the same flags.
   npm run moderation:action -- --action remove-post --report REPORT_ID \\
     --expected-status open --expected-case-version 1 --reason spam
   npm run moderation:action -- --action close-report --report REPORT_ID \\
@@ -89,7 +92,7 @@ assertExecutionGuard({
   projectId: client.projectId,
 });
 
-const reportAction = new Set(["close-report", "remove-post", "restore-post"]).has(action);
+const reportAction = action !== "demote-space";
 let rawReport;
 let rawTarget;
 let caseId;
@@ -100,9 +103,8 @@ if (reportAction) {
   rawReport = await client.getDocument(`creatorReports/${reportId}`);
   caseId = reportModerationCaseId(rawReport, flags.case);
   if (action !== "close-report") {
-    const creatorId = validatedDocumentId(rawReport.fields?.targetCreatorId?.stringValue, "target Creator ID");
-    const postId = validatedDocumentId(rawReport.fields?.postId?.stringValue, "post ID");
-    rawTarget = await client.getDocument(`creatorAccounts/${creatorId}/posts/${postId}`);
+    const content = moderationContentTarget(decodeFirestoreDocument(rawReport).data);
+    rawTarget = await client.getDocument(content.path);
   }
 } else {
   const galleryId = validatedDocumentId(flags.gallery, "gallery ID");

@@ -101,3 +101,25 @@ export function boundedModerationSourceReports(
   if (!unique.includes(reportId) && unique.length < maximum) unique.push(reportId);
   return unique;
 }
+
+/** Comment IDs are scoped to a parent post. The server reads the author from
+ * the comment document, independently of the Creator who posted the note. */
+export function creatorCommentModerationTarget(
+  reporter: string,
+  postCreatorId: string,
+  postId: string,
+  commentId: string,
+  comment: Record<string, unknown> | undefined,
+) {
+  const author = comment?.authorCreatorId;
+  if (typeof author !== "string" || comment?.moderationStatus === "removed"
+    || ![author, postCreatorId, postId, commentId].every((id) => /^[A-Za-z0-9_-]{1,128}$/.test(id)))
+    return null;
+  const key = ["creator-comment", postCreatorId, postId, commentId, author];
+  return {
+    targetKind: "creator-comment",
+    target: { creatorId: author, postId, commentId, postCreatorId },
+    reportId: createHash("sha256").update(JSON.stringify([...key, reporter])).digest("hex"),
+    caseId: createHash("sha256").update(JSON.stringify(key)).digest("hex"),
+  };
+}

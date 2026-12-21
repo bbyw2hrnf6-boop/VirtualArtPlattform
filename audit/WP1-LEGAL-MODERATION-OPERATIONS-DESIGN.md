@@ -25,6 +25,14 @@ owner-only administrator-registry management. It is not a public admin surface
 and does not replace the moderation decision/action tooling specified below.
 Current deployment and release status belongs in `CURRENT-STATE.md`.
 
+**Comment reports in the current source.** Each reported reply has a separate
+`creator-comment` case. Its target identifies the comment author, the parent
+Creator and post, and the exact comment ID. The queue includes the comment
+text only with `--include-content`. Use `remove-comment`, `restore-comment` or
+`close-report` with the existing case version, report status and execution
+guards. A post action on a comment case is rejected. Removing a comment
+hides that comment without changing its parent post or neighboring comments.
+
 **Production execution record:**
 
 - Before mutation, the complete live gallery, Creator-profile, report, and

@@ -9,6 +9,7 @@ import type {
   GalleryRole,
   GalleryVisibility,
   GalleryDistribution,
+  GallerySettingGuard,
 } from './galleryAccess';
 import type { AccountSession } from './accountTypes';
 
@@ -82,7 +83,7 @@ export interface GalleryRepository {
   ): Promise<GalleryRecord>;
   editableDraft(id: string): Promise<EditableGalleryProject>;
   discover(): Promise<GalleryRecord[]>;
-  mine(): Promise<GalleryRecord[]>;
+  mine(onPartial?: () => void): Promise<GalleryRecord[]>;
   currentUserId(): Promise<string | null>;
   currentSession(): Promise<AccountSession | null>;
   listMembers(id: string): Promise<GalleryMember[]>;
@@ -94,6 +95,7 @@ export interface GalleryRepository {
     id: string,
     action: "archive" | "restore" | "renew" | "trash" | "visibility",
     visibility?: GalleryVisibility,
+    guard?: GallerySettingGuard,
   ): Promise<void>;
   updateDistribution(id: string, distribution: GalleryDistribution): Promise<void>;
   delete(id: string): Promise<void>;
@@ -121,7 +123,7 @@ export const galleryRepository: GalleryRepository = {
   async hydrateGalleryArtworks(gallery, onArtwork, retryPending) { return (await loadRepository()).hydrateGalleryArtworks(gallery, onArtwork, retryPending); },
   async editableDraft(id) { return (await loadRepository()).editableDraft(id); },
   async discover() { return (await loadRepository()).discover(); },
-  async mine() { return (await loadRepository()).mine(); },
+  async mine(onPartial) { return (await loadRepository()).mine(onPartial); },
   async currentUserId() { return (await loadRepository()).currentUserId(); },
   async currentSession() { return (await loadRepository()).currentSession(); },
   async listMembers(id) { return (await loadRepository()).listMembers(id); },
@@ -129,7 +131,7 @@ export const galleryRepository: GalleryRepository = {
   async acceptInvite(inviteId) { return (await loadRepository()).acceptInvite(inviteId); },
   async setMember(id, email, role) { return (await loadRepository()).setMember(id, email, role); },
   async removeMember(id, email) { return (await loadRepository()).removeMember(id, email); },
-  async updateLifecycle(id, action, visibility) { return (await loadRepository()).updateLifecycle(id, action, visibility); },
+  async updateLifecycle(id, action, visibility, guard) { return (await loadRepository()).updateLifecycle(id, action, visibility, guard); },
   async updateDistribution(id, distribution) { return (await loadRepository()).updateDistribution(id, distribution); },
   async delete(id) { return (await loadRepository()).delete(id); }
 };

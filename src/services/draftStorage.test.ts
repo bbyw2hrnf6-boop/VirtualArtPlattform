@@ -342,3 +342,33 @@ describe("local fallback and schema guard", () => {
     });
   });
 });
+
+describe("My Spaces draft hand-off", () => {
+  it("preserves newer work in another tab, including equal revision numbers", async () => {
+    const id = "published-room-1";
+    const seen = await saveGalleryDraft(id, draft(), 2);
+    const later = await saveGalleryDraft(id, draft("white-cube", "Last change"), 2);
+    await expect(saveGalleryDraft(id, draft("white-cube", "Remote"), 3, undefined, undefined, seen))
+      .rejects.toThrow("another window");
+    await expect(saveGalleryDraft(id, draft(), 3, undefined, undefined, null))
+      .rejects.toThrow("another window");
+    expect(await loadGalleryDraft(id)).toEqual(later);
+    const updated = await saveGalleryDraft(id, draft(), 3, undefined, undefined, later);
+    expect(await loadGalleryDraft(id)).toEqual(updated);
+  });
+
+  it("reads a newer fallback before a stale primary and keeps it through a stale write", async () => {
+    const id = "published-room-1";
+    await saveGalleryDraft(id, draft(), 2);
+    exposeBrowser(false);
+    const recovery = await saveGalleryDraft(id, draft("white-cube", "Saved to fallback"), 4);
+    exposeBrowser();
+    expect(await loadGalleryDraft(id)).toEqual(recovery);
+    expect(await listGalleryDrafts()).toEqual([recovery]);
+    expect(await saveGalleryDraft(id, draft(), 3)).toEqual(recovery);
+    expect(await loadGalleryDraft(id)).toEqual(recovery);
+    const next = await saveGalleryDraft(id, draft(), 5, undefined, undefined, recovery);
+    expect(await loadGalleryDraft(id)).toEqual(next);
+    expect(storage.getItem(FALLBACK_PREFIX + id)).toBeNull();
+  });
+});

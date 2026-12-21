@@ -167,3 +167,100 @@
 .account-admin-entry small { margin-top: 6px; color: #545b4d; }
 .account-admin-entry b { display: inline-flex; align-items: center; gap: 16px; min-height: 44px; padding: 10px 16px; border-radius: 5px; background: #cbf348; color: #151811; font-size: 13px; }
 .account-admin-entry:focus-visible { outline: 3px solid #5e7717; outline-offset: 3px; }
+
+/* Account and Creator Hub share the same shell and action hierarchy. */
+.account-backdrop {grid-template-columns:minmax(0,1fr)}
+.account-dialog,.account-page-layout,.account-dialog :is(form,label,fieldset,input,select,textarea),
+.account-rooms :is(ul,li,details,section,button,.account-room-manage>*) {min-width:0;max-width:100%}
+.account-page-content,.account-rooms,.account-dialog .gallery-access {overflow-wrap:anywhere}
+.account-dialog--page {background:#f7f6f1}
+.account-dialog--page .account-platform-header {background:#191a18;color:#fff;border-bottom-color:#393c37}
+.account-platform-header__brand,.account-platform-header nav a {color:#f7f6f1}
+.account-platform-header__brand i,.account-platform-header nav a:nth-child(2) {color:#d9ff43}
+.account-platform-header__user b {color:#191a18}
+.account-platform-header .account-platform-header__user {min-width:0}
+.account-dialog :is(button,input,textarea,select,a,summary):focus-visible {outline:3px solid #2047ca;outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.account-dialog :is(.account-platform-header,.account-local-nav,.gallery-access) :focus-visible {outline-color:#d9ff43;box-shadow:0 0 0 2px #181916}
+.account-room-badges {flex-wrap:wrap}
+.account-room-badges i {max-width:100%}
+.account-rooms :is(.account-edit-conflict,.account-rooms__error,li:focus) {scroll-margin-block:88px 24px}
+.account-rooms .account-rooms__warning {padding:10px 12px;color:#522f1a;background:#f7ede2}
+.account-rooms__warning button {min-height:44px;background:transparent;border:none;text-decoration:underline;color:inherit;cursor:pointer}
+.account-rooms .account-room-manage {align-items:center;background:#f1f0e9}
+.account-room-manage__summary {grid-template-columns:minmax(0,1fr);gap:10px}
+.account-rooms .account-room-manage :is(.hub-visitor-share a,.account-room-hub,.account-room-placement__note a) {
+  display:inline-flex;min-height:44px;align-items:center;justify-self:start;grid-template-columns:none;font-size:13px;
+}
+.account-rooms .account-room-manage .account-room-hub {padding:8px 14px;background:#d9ff43;border-radius:4px;font-weight:700}
+.account-rooms .account-room-placement__note a {text-decoration:underline}
+.account-rooms .account-room-manage>label {flex:1 1 152px}
+.account-rooms .account-room-manage fieldset {flex:1 1 250px}
+.account-rooms .account-room-placement label {min-height:44px;cursor:pointer}
+.account-rooms .account-room-placement input {flex:0 0 auto}
+.account-room-manage .account-room-placement__note {flex:1 1 180px}
+.account-rooms .account-room-manage>span {flex:1 0 100%;margin-left:0}
+.account-room-manage .gallery-access {flex:1 1 100%;margin:0}
+.account-rooms .gallery-access :is(form,label,.gallery-access__body) {min-width:0;grid-template-columns:minmax(0,1fr)}
+.account-rooms .gallery-access form {grid-template-columns:minmax(0,1fr) minmax(110px,auto) auto}
+.account-rooms .gallery-access :is(.gallery-access__owner,li) {flex-wrap:wrap;display:flex;background:transparent;padding:10px}
+.account-rooms .gallery-access .gallery-access__owner {padding-inline:0}
+.account-rooms .gallery-access .gallery-access__owner strong {min-width:0}
+.account-dialog .gallery-access form label {color:#d7d9cf}
+.account-dialog .gallery-access :is(input,select) {max-width:100%;min-width:0;font-size:16px;background:#fff;color:#161713}
+.account-rooms .gallery-access li button {color:#fff}
+.account-rooms .gallery-access form button {color:#191a18;background:#d9ff43}
+.account-rooms .gallery-access .gallery-access__note {color:#cbcdc4!important}
+.account-rooms .gallery-access li span {white-space:normal;overflow-wrap:anywhere}
+.account-rooms .gallery-access li strong {white-space:normal}
+#account-room-list>li[data-role=owner] {grid-template-columns:minmax(0,1fr) 126px 96px}
+#account-room-list>li[data-role=editor] {grid-template-columns:minmax(0,1fr) 126px}
+#account-room-list>li>:is(a,.account-room-summary) {min-width:0;grid-template-columns:96px minmax(0,1fr) auto}
+#account-room-list>li>button {font-weight:650;color:#191a18;text-transform:none;padding-inline:12px}
+#account-room-list>li>button:first-of-type:not([aria-expanded]) {background:#d9ff43}
+#account-room-list>li>button:hover {background:#191a18;color:#fff}
+#account-room-list>li>:is(a,button):focus-visible {outline-offset:-4px}
+.account-dialog--page .account-rooms .account-room-manage {padding:18px}
+.account-rooms .account-invites {grid-template-columns:minmax(0,1fr)}
+.account-rooms .account-rooms__heading-actions {flex-wrap:wrap;min-width:0}
+.account-rooms .account-rooms__heading-actions span {min-width:0}
+.account-rooms .account-rooms__heading-actions b {flex-shrink:0}
+@media(min-width:761px) and (max-width:960px){
+  .account-platform-header nav {gap:12px}
+  .account-platform-header nav a {font-size:11px}
+  .account-platform-header__user {max-width:110px}
+}
+@media(max-width:980px){
+  .account-room-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .account-rooms .account-rooms__heading {flex-wrap:wrap;gap:14px}
+}
+@media(max-width:760px){
+  .account-rooms .account-rooms__heading-actions {gap:8px}
+  .account-rooms .account-room-stats button {min-width:0;overflow-wrap:anywhere;min-height:100px;padding:12px}
+  .account-room-stats b {display:none}
+  .account-rooms .account-room-filters {flex-wrap:wrap;overflow:visible;border:none;background:transparent;gap:5px}
+  .account-room-filters button {min-width:0;font-size:12px;padding:6px 9px;border:1px solid #cccdc3;border-radius:4px;white-space:normal}
+  .account-room-filters button:last-child {border-right:1px solid #cccdc3}
+  .account-page-layout .account-local-nav .account-local-nav__sections {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:0;overflow:visible}
+  .account-local-nav__sections button {min-width:0;gap:4px;white-space:normal;padding-inline:7px;line-height:1.35}
+  .account-local-nav .account-local-nav__scroll-cue,.account-local-nav__sections button span {display:none}
+  .account-local-nav {padding:5px 10px;position:relative}
+  .account-rooms .account-room-manage>button {flex:1 1 108px}
+  .account-room-manage .account-room-placement__note {max-width:none;flex-basis:100%}
+  .account-dialog--page .account-rooms .account-room-manage {padding:14px}
+  .account-rooms .account-room-manage select {width:100%;font-size:16px}
+}
+@media(max-width:640px){
+  #account-room-list>li[data-role] {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #account-room-list>li>:is(a,.account-room-summary) {grid-column:1/-1;grid-template-columns:70px minmax(0,1fr);padding-right:7px}
+  #account-room-list>li>a>b {display:inline;margin:0 0 9px 81px;grid-column:1/-1;font-size:13px;color:#185238}
+  #account-room-list>li>button:only-of-type {grid-column:1/-1}
+  .gallery-access form,.account-rooms .gallery-access form {grid-template-columns:minmax(0,1fr)}
+  .account-rooms .account-invites>div {flex-wrap:wrap}
+  .account-platform-header__user {max-width:40px}
+}
+@media(max-width:375px){
+  .account-rooms .account-rooms__heading-actions>span {display:none}
+  .account-platform-header {padding-inline:10px;gap:8px}
+  .account-platform-header__brand {gap:8px}
+  .account-platform-header__brand i {display:none}
+}

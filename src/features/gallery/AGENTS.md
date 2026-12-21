@@ -13,3 +13,10 @@ Read this for the shared Three.js scene, Studio editor, placement, Walk or templ
 - On WebGL context loss, suspend scene motion and interaction while retaining the mounted visitor runtime. Keep the directory open until a post-restore frame is confirmed; a failed recovery stays on the artwork path without an automatic retry loop.
 - Movement targets must be reachable using the existing collider/navigation data. Keep Arrange and Walk session state distinct from persisted artwork data.
 - Run `npm run check`; add browser smoke and desktop/mobile visual review for scene or UI behavior.
+
+## Studio and Creator Hub hand-off
+
+- Studio creates and updates the Space. My Spaces manages access and placements. The Hub is the only composer. A publication never sends a Hub post automatically.
+- A signed-in owner can open the selected Space in the Hub after publication. A discussion return accepts only a validated post ID and stays on the Hub route. Confirm the local save before leaving a modified draft.
+- A confirmed revision and a device save have independent outcomes. Keep the online link and audience visible if the local save fails. Retry only the local copy. Before an update check that the room, owner, revision, audience and placement selections still match the review.
+- Preserve visibility and placement locks on copies. Selecting a wall changes the view. Explicit moves use the placement validator. Cancel, pinch, capture loss and blur restore the draft pose without committing a move.

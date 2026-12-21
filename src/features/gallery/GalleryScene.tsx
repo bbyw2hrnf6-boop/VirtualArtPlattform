@@ -2704,6 +2704,7 @@ function GallerySceneRenderer({
         (!initial.visitor && nextMode === "overview")
       )
         return;
+      if (mode === "arrange") cancelEditorGesture();
       if (activeGuidedTour) stopGuidedTour("mode-change");
       intro?.skip();
       intro = null;
@@ -3136,6 +3137,50 @@ function GallerySceneRenderer({
         ? 0
         : Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
     };
+    // A transform shown while a pointer is held is only a preview. Restore
+    // the validated draft even on release, before asking React to commit.
+    const restoreEditorDrag = () => {
+      if (draggedDecor) {
+        const id = draggedDecor.userData.decorId;
+        const persisted = currentDraft.decor.find((item) => item.id === id);
+        if (persisted) syncDecorObject(draggedDecor, persisted, currentSelectedDecorId === id);
+      }
+      if (draggedArtwork && draggedArtworkPlacement) {
+        const persisted = artworkById.get(draggedArtworkPlacement.id);
+        if (persisted) syncArtworkObject(
+          draggedArtwork, persisted, currentSelectedId === persisted.id,
+          w, d, premiumQuality.artworkAnisotropy,
+        );
+      }
+      const pointerId = dragPointerId;
+      dragPointerId = -1;
+      draggedDecor = null;
+      draggedArtwork = null;
+      draggedArtworkPlacement = null;
+      renderer.domElement.classList.remove("is-dragging-object", "is-dragging-artwork");
+      if (pointerId !== -1 && renderer.domElement.hasPointerCapture(pointerId))
+        renderer.domElement.releasePointerCapture(pointerId);
+      renderer.shadowMap.needsUpdate = true;
+    };
+    const cancelEditorGesture = () => {
+      if (dragPointerId === -1 && !editorTouches.size && !editorPinching) return;
+      const wasEditing = dragPointerId !== -1 || editorPinching;
+      restoreEditorDrag();
+      editorTouches.clear();
+      editorPinching = false;
+      editorPinchDistance = 0;
+      editorZoomDistance = null;
+      if (wasEditing && isArranging()) controls.enabled = true;
+      suppressSceneClick = true;
+    };
+    const lostEditorCapture = (event: PointerEvent) => {
+      if (event.pointerId === dragPointerId) cancelEditorGesture();
+    };
+    const visibleEditorTarget = ({ object }: THREE.Intersection<THREE.Object3D>) => {
+      for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent)
+        if (!parent.visible) return false;
+      return true;
+    };
     const editorPointerDown = (event: PointerEvent) => {
       if (!isArranging() || event.button !== 0) return;
       if (event.pointerType === "touch") {
@@ -3147,19 +3192,14 @@ function GallerySceneRenderer({
           editorPinching = true;
           editorPinchDistance = pinchDistance();
           editorZoomDistance = camera.position.distanceTo(controls.target);
-          draggedDecor = null;
-          draggedArtwork = null;
-          draggedArtworkPlacement = null;
-          dragPointerId = -1;
-          renderer.domElement.classList.remove(
-            "is-dragging-object",
-            "is-dragging-artwork",
-          );
+          restoreEditorDrag();
           controls.enabled = false;
           suppressSceneClick = true;
           return;
         }
       }
+      if (dragPointerId !== -1) return;
+      suppressSceneClick = false;
       pointerStartX = event.clientX;
       pointerStartY = event.clientY;
       pointerTravel = 0;
@@ -3167,10 +3207,11 @@ function GallerySceneRenderer({
       const hit = raycaster.intersectObjects(
         [...artworkObjects, ...decorById.values()],
         true,
-      )[0];
+      ).find(visibleEditorTarget);
       const artworkId = hit?.object.userData.artworkId as string | undefined;
       const decorId = hit?.object.userData.decorId as string | undefined;
       if (artworkId) {
+        if (artworkById.get(artworkId)?.locked) return;
         draggedArtwork =
           artworkObjects.find(
             (item) => item.userData.artworkId === artworkId,
@@ -3280,54 +3321,23 @@ function GallerySceneRenderer({
         if (isArranging() && pointerTravel > 5) suppressSceneClick = true;
         return;
       }
-      if (draggedDecor) {
-        const decorId = draggedDecor.userData.decorId as string;
-        const { x, z } = draggedDecor.position;
-        const persisted = currentDraft.decor.find(
-          (item) => item.id === decorId,
-        );
-        if (persisted)
-          syncDecorObject(
-            draggedDecor,
-            persisted,
-            currentSelectedDecorId === decorId,
-          );
-        latest.current.onSelectDecor?.(decorId);
-        if (pointerTravel > 2) latest.current.onMoveDecor?.(decorId, x, z);
+      const decor = draggedDecor && {
+        id: draggedDecor.userData.decorId as string,
+        x: draggedDecor.position.x,
+        z: draggedDecor.position.z,
+      };
+      const placement = draggedArtworkPlacement;
+      restoreEditorDrag();
+      controls.enabled = true;
+      if (decor) {
+        latest.current.onSelectDecor?.(decor.id);
+        if (pointerTravel > 2) latest.current.onMoveDecor?.(decor.id, decor.x, decor.z);
       }
-      if (draggedArtworkPlacement) {
-        const placement = draggedArtworkPlacement;
-        const persisted = artworkById.get(placement.id);
-        if (draggedArtwork && persisted)
-          syncArtworkObject(
-            draggedArtwork,
-            persisted,
-            currentSelectedId === placement.id,
-            w,
-            d,
-            premiumQuality.artworkAnisotropy,
-          );
+      if (placement) {
         latest.current.onSelect?.(placement.id);
         if (pointerTravel > 2)
-          latest.current.onMoveArtwork?.(
-            placement.id,
-            placement.wall,
-            placement.x,
-            placement.y,
-          );
+          latest.current.onMoveArtwork?.(placement.id, placement.wall, placement.x, placement.y);
       }
-      renderer.domElement.classList.remove(
-        "is-dragging-object",
-        "is-dragging-artwork",
-      );
-      if (renderer.domElement.hasPointerCapture(event.pointerId))
-        renderer.domElement.releasePointerCapture(event.pointerId);
-      controls.enabled = true;
-      draggedDecor = null;
-      draggedArtwork = null;
-      draggedArtworkPlacement = null;
-      dragPointerId = -1;
-      renderer.shadowMap.needsUpdate = true;
       suppressSceneClick = pointerTravel > 2;
     };
     const handlePointer = (event: PointerEvent) => {
@@ -3338,7 +3348,7 @@ function GallerySceneRenderer({
         if (!navigation.consumeClick()) return;
       }
       setPointer(event);
-      const artHit = raycaster.intersectObjects(artworkObjects, true)[0];
+      const artHit = raycaster.intersectObjects(artworkObjects, true).find(visibleEditorTarget);
       const artworkId = artHit?.object.userData.artworkId as string | undefined;
       if (isArranging()) {
         if (suppressSceneClick) {
@@ -3347,7 +3357,7 @@ function GallerySceneRenderer({
         }
         const objectHit =
           artHit ??
-          raycaster.intersectObjects([...decorById.values()], true)[0];
+          raycaster.intersectObjects([...decorById.values()], true).find(visibleEditorTarget);
         const decorId = objectHit?.object.userData.decorId as
           | string
           | undefined;
@@ -3394,7 +3404,7 @@ function GallerySceneRenderer({
         latest.current.onExitSpace();
         return;
       }
-      if (artworkId) {
+      if (artworkId && artHit) {
         const artwork = artworkById.get(artworkId);
         if (!artwork) return;
         focusedArtwork =
@@ -3429,7 +3439,9 @@ function GallerySceneRenderer({
     renderer.domElement.addEventListener("pointerdown", editorPointerDown);
     renderer.domElement.addEventListener("pointermove", editorPointerMove);
     renderer.domElement.addEventListener("pointerup", editorPointerUp);
-    renderer.domElement.addEventListener("pointercancel", editorPointerUp);
+    renderer.domElement.addEventListener("pointercancel", cancelEditorGesture);
+    renderer.domElement.addEventListener("lostpointercapture", lostEditorCapture);
+    window.addEventListener("blur", cancelEditorGesture);
     renderer.domElement.addEventListener("pointerup", handlePointer);
     renderer.domElement.addEventListener("click", handlePointer);
     const syncDraft = (
@@ -4511,7 +4523,9 @@ function GallerySceneRenderer({
       renderer.domElement.removeEventListener("pointerdown", editorPointerDown);
       renderer.domElement.removeEventListener("pointermove", editorPointerMove);
       renderer.domElement.removeEventListener("pointerup", editorPointerUp);
-      renderer.domElement.removeEventListener("pointercancel", editorPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", cancelEditorGesture);
+      renderer.domElement.removeEventListener("lostpointercapture", lostEditorCapture);
+      window.removeEventListener("blur", cancelEditorGesture);
       renderer.domElement.removeEventListener("pointerup", handlePointer);
       renderer.domElement.removeEventListener("click", handlePointer);
       renderer.domElement.removeEventListener("webglcontextlost", handleContextLost);

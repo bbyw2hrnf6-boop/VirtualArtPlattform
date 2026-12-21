@@ -9,7 +9,9 @@ describe("Creator Hub alerts lifecycle", () => {
     expect(functionsSource).toContain("transaction.set(commentNotificationReference, notificationAggregatePatch");
     expect(functionsSource).toContain("transaction.set(reactionNotificationReference, notificationAggregatePatch");
     expect(functionsSource).toContain("postId,\n          bodyPreview: body.slice(0, 100)");
-    expect(functionsSource).toContain("creatorNotificationProjection(data");
+    expect(functionsSource).toContain("creatorNotificationProjection({");
+    expect(functionsSource).toContain("bodyPreview: undefined");
+    expect(functionsSource).toContain("actorHandle: actor.handle");
   });
 
   it("keeps self interactions visible and restores the signed-in Creator's appreciation state", () => {

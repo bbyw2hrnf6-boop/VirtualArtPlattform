@@ -104,7 +104,16 @@ import {
   type PublicCreatorDirectoryEntry,
 } from "./services/creatorProfile";
 import { searchPublicDirectory } from "./services/publicDirectorySearch";
-import { GalleryAccessManager } from "./features/account/GalleryAccessManager";
+import {
+  duplicateArtwork,
+  initialPublicationOptions,
+  previousArtworkStates,
+  reviewStillCurrent,
+  saveStudioCopy,
+  studioHubNavigation,
+  studioProjectRoute,
+} from "./features/gallery/editor/studioWorkflow";
+import "./features/gallery/editor/studioWorkflow.css";
 import type { AccountSession } from "./services/accountTypes";
 import { usesCompactInteractionLayout } from "./utils/mobileLayout";
 import { isVerifiedAccount } from "./services/accountTypes";
@@ -215,20 +224,8 @@ const routeFromLocation = (): Route => {
   if (creatorRoute?.kind === "settings") return { page: "creator-hub", hubView: "settings" };
   const hash = location.hash.replace(/^#/, "");
   if (hash === "/create") return { page: "create" };
-  const templateMatch =
-    /^\/create\/(white-cube|nocturne|pavilion)(?:\/(demo|[a-zA-Z0-9-]+))?$/.exec(hash);
-  if (templateMatch)
-    return {
-      page: "create",
-      template: templateMatch[1] as TemplateId,
-      demoArt: templateMatch[2] === "demo",
-      projectId:
-        templateMatch[2] && templateMatch[2] !== "demo"
-          ? templateMatch[2]
-          : templateMatch[2] === "demo"
-            ? `demo-${templateMatch[1]}`
-            : `legacy-${templateMatch[1]}`,
-    };
+  const project = studioProjectRoute(hash);
+  if (project) return { page: "create", ...project };
   if (hash === "/showcase/forest-fold-house") return { page: "forest-fold-house" };
   if (hash === "/showcase/sculpture-pavilion") return { page: "sculpture-pavilion" };
   if (hash === "/showcase/obsidian") return { page: "obsidian" };
@@ -872,8 +869,14 @@ function Studio({
   const [selectedId, setSelectedId] = useState<string>();
   const [selectedDecorId, setSelectedDecorId] = useState<string>();
   const [published, setPublished] = useState<GalleryRecord>();
+  const [localReceipt, setLocalReceipt] = useState<"saving" | "saved" | "error">();
+  const [leaving, setLeaving] = useState(false);
+  const [navigationError, setNavigationError] = useState<string>();
   const [editTarget, setEditTarget] = useState<GalleryEditTarget>();
   const [publishedDraftSignature, setPublishedDraftSignature] = useState<string>();
+  const previousWorks = useMemo(() => previousArtworkStates(publishedDraftSignature), [publishedDraftSignature]);
+  const { hub, post } = studioHubNavigation(window.location.href);
+  const mySpaces = accountSectionUrl("rooms", window.location.href, editTarget?.id, post);
   const [visibleEditorMode, setVisibleEditorMode] = useState<"arrange" | "walk">("arrange");
   const [publishStatus, transitionPublish] = useReducer(
     publishStatusReducer,
@@ -882,6 +885,9 @@ function Studio({
   const [publishError, setPublishError] = useState<string>();
   const [publishReviewOpen, setPublishReviewOpen] = useState(false);
   const [publishCover, setPublishCover] = useState<string>();
+  const [captureUnavailable, setCaptureUnavailable] = useState(false);
+  const reviewRequest = useRef(0);
+  const [identityReady, setIdentityReady] = useState(false);
   const [publishVisibility, setPublishVisibility] =
     useState<GalleryVisibility>("public");
   const [publishExploreListed, setPublishExploreListed] = useState(true);
@@ -958,6 +964,7 @@ function Studio({
     if (document.activeElement?.matches("button:focus-visible")) (done ?? toolSheetHandle.current)?.focus({ preventScroll: true });
   }, [selectedId, selectedDecorId, mobileTool]);
   const selected = draft.artworks.find((item) => item.id === selectedId);
+  const previousWork = selected && previousWorks.get(selected.id);
   const selectedDecor = draft.decor.find((item) => item.id === selectedDecorId);
   const roomTemplate =
     TEMPLATES.find((item) => item.id === draft.templateId) ?? TEMPLATES[0];
@@ -1053,7 +1060,7 @@ function Studio({
   }, [initialProjectId, resetDraft]);
 
   useLayoutEffect(() => {
-    if (!storageReady || (!canUndo && !canRedo)) return;
+    if (!storageReady || published || (!canUndo && !canRedo)) return;
     // Invalidate Saved before painting a changed draft, including Undo/Redo.
     // The actual storage write remains debounced; only its status is synchronous.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -1061,7 +1068,7 @@ function Studio({
     const requestId = ++latestSaveRequest.current;
     const revision = ++saveRevision.current;
     const timeout = window.setTimeout(() => {
-      void saveGalleryDraft(initialProjectId, draft, revision)
+      void saveGalleryDraft(initialProjectId, draft, revision, editTarget, publishedDraftSignature)
         .then(() => {
           if (latestSaveRequest.current === requestId) setSaveStatus("saved");
         })
@@ -1072,16 +1079,18 @@ function Studio({
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [draft, storageReady, canUndo, canRedo, initialProjectId]);
+  }, [draft, storageReady, canUndo, canRedo, initialProjectId, editTarget, publishedDraftSignature, published]);
 
   useEffect(() => {
-    if (!storageReady || (!canUndo && !canRedo)) return;
+    if (!storageReady || published || (!canUndo && !canRedo)) return;
     const flush = () => {
       void saveGalleryDraft(
         initialProjectId,
         draftRef.current,
         ++saveRevision.current,
-      );
+        editTarget,
+        publishedDraftSignature,
+      ).catch(() => setSaveStatus("error"));
     };
     const flushWhenHidden = () => {
       if (document.visibilityState === "hidden") flush();
@@ -1092,7 +1101,7 @@ function Studio({
       removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flushWhenHidden);
     };
-  }, [storageReady, canUndo, canRedo, draftRef, initialProjectId]);
+  }, [storageReady, canUndo, canRedo, draftRef, initialProjectId, editTarget, publishedDraftSignature, published]);
 
   const moveHistory = useCallback((forward: boolean) => {
     if (!(forward ? redo() : undo())) return false;
@@ -1536,31 +1545,83 @@ function Studio({
   const handleAccountSessionChange = useCallback(
     (session: AccountSession | null) => {
       setAccountSession(session);
-      if (!isVerifiedAccount(session)) setPublishVisibility("public");
+      if (!isVerifiedAccount(session)) {
+        setPublishVisibility("public");
+        setPublishCreatorProfileListed(false);
+      }
       if (isVerifiedAccount(session) && resumePublishAfterAccount.current) {
         resumePublishAfterAccount.current = false;
         setAccountOpen(false);
+        setIdentityReady(true);
         setPublishReviewOpen(true);
       }
     },
     [],
   );
+  const goToWorkspace = async (target: string) => {
+    if (leaving || !storageReady || publishing || uploading || curating) return;
+    if (!canUndo && !canRedo && saveStatus !== "error") {
+      window.location.assign(target);
+      return;
+    }
+    const current = draftRef.current;
+    setLeaving(true);
+    setNavigationError(undefined);
+    try {
+      await saveStudioCopy(initialProjectId, current, ++saveRevision.current, editTarget, publishedDraftSignature);
+      if (current !== draftRef.current) {
+        setNavigationError("Your draft changed while saving. Review your edits and try again.");
+        return;
+      }
+      window.location.assign(target);
+    } catch {
+      setSaveStatus("error");
+      setNavigationError("Your changes could not be saved on this device. The editor will stay open. Check storage and retry.");
+    } finally {
+      setLeaving(false);
+    }
+  };
+  const saveConfirmedReceipt = async (confirmed: GalleryDraft, target: GalleryEditTarget, signature: string) => {
+    // The local save and its retry are independent of the successful cloud write.
+    ++latestSaveRequest.current;
+    setLocalReceipt("saving");
+    try {
+      await saveStudioCopy(initialProjectId, confirmed, ++saveRevision.current, target, signature);
+      setLocalReceipt("saved");
+      setSaveStatus("saved");
+    } catch {
+      setLocalReceipt("error");
+      setSaveStatus("error");
+    }
+  };
   const openPublishReview = () => {
     trackTelemetry("publish_review_opened", { template: draft.templateId, is_update: Boolean(editTarget) });
     setPublishError(undefined);
     transitionPublish({ type: "RESET" });
     setPublishCover(undefined);
     setPublishReviewOpen(true);
-    void galleryRepository.currentSession().then(handleAccountSessionChange);
-    void sceneCapture
-      .current?.({ maxWidth: 1280, maxHeight: 960, quality: 0.84 })
-      .then((capture) => setPublishCover(capture.dataUrl))
-      .catch((error) =>
-        console.warn("Publish cover preview unavailable.", error),
-      );
+    const request = ++reviewRequest.current;
+    setCaptureUnavailable(false);
+    setIdentityReady(false);
+    void galleryRepository.currentSession().then((session) => {
+      if (request !== reviewRequest.current) return;
+      handleAccountSessionChange(session);
+      setIdentityReady(true);
+    }).catch(() => {
+      if (request === reviewRequest.current) setPublishError("We could not confirm your account. Reopen this review to try again.");
+    });
+    const capture = sceneCapture.current;
+    if (!capture) setCaptureUnavailable(true);
+    else void capture({ maxWidth: 1280, maxHeight: 960, quality: 0.84 })
+      .then((preview) => {
+        if (request === reviewRequest.current) setPublishCover(preview.dataUrl);
+      })
+      .catch(() => {
+        if (request === reviewRequest.current) setCaptureUnavailable(true);
+      });
   };
   const publish = async () => {
-    if (publishAttemptInFlight.current) return;
+    if (publishAttemptInFlight.current || !identityReady) return;
     const guestPublishing = !editTarget && (!accountSession || accountSession.isAnonymous);
     if (!isVerifiedAccount(accountSession) && !guestPublishing) {
       trackTelemetry("account_gate_opened", { source: "publish" });
@@ -1586,6 +1647,21 @@ function Studio({
     setPublishError(undefined);
     transitionPublish({ type: "PREPARE" });
     try {
+      const currentSession = await galleryRepository.currentSession();
+      if (accountSession?.uid !== currentSession?.uid ||
+          isVerifiedAccount(accountSession) !== isVerifiedAccount(currentSession) ||
+          (!!editTarget?.accountUid && editTarget.accountUid !== currentSession?.uid)) {
+        setPublishError("The signed-in account changed. Reopen this review with the account linked to the Space.");
+        setIdentityReady(false);
+        transitionPublish({ type: "FAIL" });
+        return;
+      }
+      if (editTarget && !reviewStillCurrent(editTarget, await galleryRepository.findManifest(editTarget.id))) {
+        setPublishError("The live revision or sharing settings changed. Reopen this Space from My Spaces and check who can visit before updating.");
+        setIdentityReady(false);
+        transitionPublish({ type: "FAIL" });
+        return;
+      }
       let roomCoverSource = publishCover;
       try {
         roomCoverSource ??= (
@@ -1612,13 +1688,13 @@ function Studio({
         : await galleryRepository.publish(
             finalDraft,
             roomCoverSource,
-            {
-              visibility: guestPublishing ? "public" : publishVisibility,
-              exploreListed: publishExploreListed,
-              creatorProfileListed: guestPublishing ? false : publishCreatorProfileListed,
-            },
+            initialPublicationOptions(publishVisibility, publishExploreListed, publishCreatorProfileListed, guestPublishing),
           );
-      const editingAccountUid = await galleryRepository.currentUserId();
+      // The repository has confirmed this revision. A second account lookup
+      // or a device storage failure must never turn it into a failed publish.
+      const editingAccountUid = publishedGallery.effectiveRole === "editor"
+        ? accountSession?.uid ?? editTarget?.accountUid
+        : publishedGallery.ownerId;
       const nextTarget: GalleryEditTarget = {
         id: publishedGallery.id,
         ownerId: publishedGallery.ownerId!,
@@ -1640,14 +1716,9 @@ function Studio({
       setPublishVisibility(nextTarget.visibility);
       setPublishExploreListed(publishedGallery.exploreListed);
       setPublishCreatorProfileListed(publishedGallery.creatorProfileListed);
-      await saveGalleryDraft(
-        initialProjectId,
-        finalDraft,
-        ++saveRevision.current,
-        nextTarget,
-        galleryDraftSignature(finalDraft),
-      );
-      setPublishedDraftSignature(galleryDraftSignature(finalDraft));
+      const signature = galleryDraftSignature(finalDraft);
+      setPublishedDraftSignature(signature);
+      void saveConfirmedReceipt(finalDraft, nextTarget, signature);
       setPublishCover(roomCoverSource);
       setPublished(publishedGallery);
       trackTelemetry(editTarget ? "published_update_succeeded" : "publish_succeeded", {
@@ -1668,7 +1739,7 @@ function Studio({
       setPublishError(
         firebaseActionErrorMessage(
           error,
-          "Publishing could not connect to Firebase. Your working draft is still saved; check the connection and retry.",
+          "Publishing could not connect to Firebase. Check My Spaces for the latest revision before you retry.",
         ),
       );
       transitionPublish({ type: "FAIL" });
@@ -1703,7 +1774,11 @@ function Studio({
         setSaveStatus("error");
       });
   }, [initialDemoArt, initialProjectId, initialTemplate, resetDraft]);
-  const closePublishReview = useCallback(() => setPublishReviewOpen(false), []);
+  const closePublishReview = useCallback(() => {
+    if (publishAttemptInFlight.current) return;
+    ++reviewRequest.current;
+    setPublishReviewOpen(false);
+  }, []);
   const rememberSceneCapture = useCallback(
     (capture: GallerySceneCapture | null) => {
       sceneCapture.current = capture;
@@ -1721,53 +1796,45 @@ function Studio({
       );
       return;
     }
-    const copy: Artwork = {
-      ...source,
-      id: crypto.randomUUID(),
-      title: `${source.title || "Untitled artwork"} copy`.slice(0, 80),
-      locked: false,
-      hidden: false,
-    };
-    const withCopy = {
-      ...draftRef.current,
-      artworks: [...draftRef.current.artworks, copy],
-    };
-    const walls = [
-      source.wall,
-      ...availableWalls(withCopy.templateId).filter(
-        (wall) => wall !== source.wall,
-      ),
-    ];
-    const placement = walls
-      .map((wall) =>
-        findAvailableArtworkPlacement(
-          withCopy,
-          copy.id,
-          wall,
-          wall === source.wall ? source.x + 0.5 : 0,
-          source.y,
-        ),
-      )
-      .find(Boolean);
-    if (!placement) {
+    const copy = duplicateArtwork(draftRef.current, source, crypto.randomUUID());
+    if (!copy) {
       setPlacementError(
         "No safe wall position is available for a duplicate. Reduce another work or choose a larger room.",
       );
       return;
     }
-    setDraft({
-      ...withCopy,
-      artworks: withCopy.artworks.map((item) =>
-        item.id === copy.id ? { ...item, ...placement } : item,
-      ),
-    });
+    setDraft({ ...draftRef.current, artworks: [...draftRef.current.artworks, copy] });
     setSelectedId(copy.id);
     setSelectedDecorId(undefined);
     setPlacementError(undefined);
-    requestWallFocus(placement.wall);
+    setPlacementNotice(copy.hidden ? "The copy is hidden. Show it explicitly to include it in the visitor view." : undefined);
+    requestWallFocus(copy.wall);
   };
   const focusReviewIssue = (issue: PublishReviewIssue) => {
-    if (!issue.targetId) return;
+    if (publishing) return;
+    if (!issue.targetId) {
+      const mobile = usesCompactInteractionLayout();
+      const works = issue.id === "artworks";
+      if (mobile) {
+        lastTool.current = works ? "artwork" : "more";
+        setMobileTool(lastTool.current);
+        setToolSheet("half");
+      }
+      if (works) setSelectedId(undefined);
+      closePublishReview();
+      const selector = works
+        ? ".studio .artwork-list button, .studio .upload input"
+        : mobile
+          ? `.mobile-exhibition label:nth-of-type(${issue.id === "title" ? 1 : 2}) input`
+          : `.studio-title input[aria-label="${issue.id === "title" ? "Project title" : "Creator name"}"]`;
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLElement>(selector);
+        if (works) toolPanel.current?.scrollTo({ top: 0 });
+        input?.focus({ preventScroll: works });
+        if (input instanceof HTMLInputElement && !works) input.select();
+      });
+      return;
+    }
     const artwork = draft.artworks.find((item) => item.id === issue.targetId);
     if (artwork) {
       selectArtwork(artwork.id);
@@ -1792,9 +1859,14 @@ function Studio({
       ? "approved"
       : "pending quality/safety review";
     const coverSrc = publishCover ?? published.coverSrc;
+    const owner = isVerifiedAccount(accountSession) && editTarget?.role === "owner"
+      && accountSession?.uid === published.ownerId;
     return (
       <main className="publish-success">
-        <header className="publish-success__header"><Logo /><span>Publication complete</span><a href="#/create">My spaces ↗</a></header>
+        <header className="publish-success__header">
+          <Logo /><span>Publication complete</span>
+          <a href={mySpaces}>My Spaces ↗</a>
+        </header>
         <section
           className="publish-success__panel"
           aria-labelledby="publish-success-title"
@@ -1804,7 +1876,7 @@ function Studio({
             <h1 id="publish-success-title" tabIndex={-1}>
               {wasUpdate ? "Your changes are" : "Your space is"}
               <br />
-              <em>{wasUpdate ? "now live." : "ready to share."}</em>
+              <em>{wasUpdate ? "now live." : "published."}</em>
             </h1>
             <p>
               {published.visibility === "private"
@@ -1819,6 +1891,26 @@ function Studio({
                       ? `Link live until ${expiry}. Listings ${listingStatus}.`
                       : `Public link live until ${expiry}; no listings requested.`}
             </p>
+            <div className="studio-publication-summary">
+              <strong>{visibilityLabel[published.visibility]} · Revision {published.revision}</strong>
+              {!published.guestPublication && published.visibility === "public" && (
+                <span>Explore {published.exploreListed ? listingStatus : "off"} · Hub profile {published.creatorProfileListed ? "requested" : "off"}</span>
+              )}
+              {published.creatorProfileListed && published.visibility === "public" && !published.guestPublication && (
+                <span>Hub placement also requires a public Creator profile and approval.</span>
+              )}
+              <span>Publishing did not create a Hub post.</span>
+            </div>
+            {localReceipt === "saving" && <p role="status">Saving a copy on this device…</p>}
+            {localReceipt === "error" && editTarget && publishedDraftSignature && (
+              <div role="alert" className="studio-receipt-error">
+                <strong>Your Space is online. The local copy could not be saved.</strong>
+                <span>Keep the link below. Retry only the device save to keep this draft linked to revision {published.revision}.</span>
+                <button type="button" onClick={() => void saveConfirmedReceipt(
+                  { ...draft, title: draft.title.trim(), artist: draft.artist.trim() }, editTarget, publishedDraftSignature,
+                )}>Retry local save</button>
+              </div>
+            )}
             <p className="publish-success__identity">{published.title}<small>by {published.artist} · {roomTemplate.name}</small></p>
             <SpaceShareMenu
               url={url}
@@ -1833,14 +1925,14 @@ function Studio({
             {published.guestPublication && !isVerifiedAccount(accountSession) && <p>
               Keep this browser’s site data. Create and verify an account here before signing out to keep control and update this Space. Signing into an existing account does not transfer guest Spaces.
             </p>}
-            {isVerifiedAccount(accountSession) && editTarget?.role === "owner" && (
-              <GalleryAccessManager
-                galleryId={published.id}
-                ownerEmail={accountSession?.email}
-                initiallyOpen={published.visibility === "private"}
-              />
-            )}
             <div className="success-actions">
+              {owner && !published.guestPublication && (
+                <a className="studio-hub-share" href={`/creator-hub?space=${encodeURIComponent(published.id)}#creator-spaces`}>
+                  {published.visibility === "public" ? "Share in Creator Hub" : "Manage sharing in Hub"}
+                </a>
+              )}
+              {owner && <a className="text-link" href={mySpaces}>Manage access</a>}
+              {post && <a className="text-link" href={hub}>Back to discussion</a>}
               <a className="button button--light" href={url}>
                 Open Space <span aria-hidden="true">↗</span>
               </a>
@@ -1875,7 +1967,7 @@ function Studio({
           )}
           <span className="publish-success__preview-shade" aria-hidden="true" />
           <div className="publish-success__preview-caption">
-            <p className="eyebrow">Now live</p>
+            <p className="eyebrow">{visibilityLabel[published.visibility]} · Revision {published.revision}</p>
             <strong>{published.title}</strong>
             <span>by {published.artist}</span>
           </div>
@@ -1884,7 +1976,7 @@ function Studio({
     );
   }
 
-  const editorAlert = publishError ?? placementError;
+  const editorAlert = navigationError ?? publishError ?? placementError;
   const cycleToolSheet = () =>
     toolSheet === "full" ? finishMaterialEditing() : setToolSheet(toolSheet === "peek" ? "half" : "full");
   return (
@@ -2000,12 +2092,13 @@ function Studio({
       {editorAlert && (
         <div className="studio-alert" role="alert">
           <span>
-            {publishError ? "Before publishing" : "Placement not changed"}
+            {navigationError ? "Save required" : publishError ? "Before publishing" : "Placement not changed"}
           </span>
           {editorAlert}
           <button
             onClick={() => {
               setPublishError(undefined);
+              setNavigationError(undefined);
               setPlacementError(undefined);
             }}
             aria-label="Dismiss message"
@@ -2044,6 +2137,12 @@ function Studio({
           </button>
           <button type="button" className="mobile-tool-close" aria-label="Close tools" onClick={finishMaterialEditing}>×</button>
           </div>
+          <nav className="studio-workspace" data-studio-tool="more" aria-label="Studio destinations">
+            <button type="button" disabled={!storageReady || leaving || publishing || uploading || curating}
+              onClick={() => void goToWorkspace(hub)}>{post ? "Back to discussion" : "Creator Hub"} ↗</button>
+            <button type="button" disabled={!storageReady || leaving || publishing || uploading || curating}
+              onClick={() => void goToWorkspace(mySpaces)}>My Spaces ↗</button>
+          </nav>
           <section className="mobile-tool-more" data-studio-tool="more" aria-label="More Studio tools">
             <button type="button" onClick={() => chooseMobileTool('ceiling')}>Ceiling <span aria-hidden="true">↗</span></button>
             <button type="button" onClick={() => chooseMobileTool('objects')}>Objects <span aria-hidden="true">↗</span></button>
@@ -2179,6 +2278,8 @@ function Studio({
                   Done editing artwork
                 </button>
                 <WallPicker
+                  key={selected.id + selected.wall}
+                  onPreview={requestWallFocus}
                   templateId={draft.templateId}
                   artworks={draft.artworks}
                   activeWall={selected.wall}
@@ -2188,11 +2289,11 @@ function Studio({
                 <p className="placement-guide">
                   <span>
                     <strong>
-                      Choose wall → click to place → drag to refine.
+                      Preview a wall, then move your artwork.
                     </strong>
                     <br />
                     {placementNotice ??
-                      "The camera flies to the wall and finds a free position automatically."}
+                      "Move here finds free space. You can also click a point on the wall or drag the work."}
                   </span>
                 </p>
                 <label>
@@ -2288,7 +2389,7 @@ function Studio({
                   onChange={(mat) => updateArtwork({ mat })}
                 />
                 <label>
-                  Fine placement
+                  Move to wall
                   <select
                     value={selected.wall}
                     disabled={selected.locked}
@@ -2301,6 +2402,16 @@ function Studio({
                     ))}
                   </select>
                 </label>
+                {previousWork && editTarget && (
+                  <div className="studio-height-review">
+                    <span>Centre height · r{editTarget.revision} {previousWork.y.toFixed(2)} m</span>
+                    <strong>Draft {selected.y.toFixed(2)} m</strong>
+                    <button type="button" disabled={selected.locked || selected.y === previousWork.y}
+                      onClick={() => placeArtwork(selected.id, selected.wall, selected.x, previousWork.y)}>
+                      Restore height
+                    </button>
+                  </div>
+                )}
                 <Range
                   label="Horizontal"
                   unit="m"
@@ -2739,13 +2850,23 @@ function Studio({
           publishStatus={publishStatus}
           publishError={publishError}
           coverSrc={publishCover}
+          captureUnavailable={captureUnavailable}
+          identityReady={identityReady}
+          artworks={draft.artworks}
+          previousWorks={previousWorks}
           visibility={publishVisibility}
           exploreListed={publishExploreListed}
           creatorProfileListed={publishCreatorProfileListed}
           editing={editTarget}
           accountEligible={isVerifiedAccount(accountSession)}
           guestEligible={!editTarget && (!accountSession || accountSession.isAnonymous)}
-          onVisibilityChange={setPublishVisibility}
+          onVisibilityChange={(visibility) => {
+            setPublishVisibility(visibility);
+            if (visibility !== "public") {
+              setPublishExploreListed(false);
+              setPublishCreatorProfileListed(false);
+            }
+          }}
           onExploreListedChange={setPublishExploreListed}
           onCreatorProfileListedChange={setPublishCreatorProfileListed}
           onOpenAccount={() => {
@@ -2820,6 +2941,10 @@ function PublishReviewDialog({
   publishStatus,
   publishError,
   coverSrc,
+  captureUnavailable,
+  identityReady,
+  artworks,
+  previousWorks,
   visibility,
   exploreListed,
   creatorProfileListed,
@@ -2841,6 +2966,10 @@ function PublishReviewDialog({
   publishStatus: PublishStatus;
   publishError?: string;
   coverSrc?: string;
+  captureUnavailable: boolean;
+  identityReady: boolean;
+  artworks: Artwork[];
+  previousWorks: ReturnType<typeof previousArtworkStates>;
   visibility: GalleryVisibility;
   exploreListed: boolean;
   creatorProfileListed: boolean;
@@ -2861,6 +2990,9 @@ function PublishReviewDialog({
   const warnings = issues.filter(
     (issue) => issue.severity === "warning",
   ).length;
+  const removedWorks = Array.from(previousWorks).filter(
+    ([id, work]) => !work.hidden && !artworks.some((art) => art.id === id),
+  );
   const publicReviewCopy = editing?.visibility === "public"
     ? "This update requires a new review for search and listings."
     : "";
@@ -2878,6 +3010,7 @@ function PublishReviewDialog({
         <button
           className="editor-modal-close"
           onClick={onClose}
+          disabled={publishing}
           aria-label="Close publish review"
         >
           ×
@@ -2906,15 +3039,41 @@ function PublishReviewDialog({
               alt="Space preview image captured from the current Studio view"
             />
           ) : (
-            <span aria-live="polite">Rendering Space preview image…</span>
+            <span aria-live="polite">{captureUnavailable ? "Preview unavailable" : "Rendering Space preview image…"}</span>
           )}
           <p>
-            <strong>Space preview image</strong>Captured from this Studio view.
+            <strong>Space preview image</strong>
+            {captureUnavailable
+              ? "The first visible artwork can be used if the Studio view is unavailable."
+              : "Captured from this Studio view."}
             {guestEligible || editing?.guestPublication
               ? " Direct-link preview and, if approved, Explore. No Creator profile."
               : " Direct-link preview and, if approved, requested listings."}
           </p>
         </div>
+        {artworks.length > 0 && (
+          <details className="studio-review-works">
+            <summary>{artworks.filter(art => !art.hidden).length} visible · {artworks.filter(art => art.hidden).length} hidden
+              {removedWorks.length > 0 ? ` · ${removedWorks.length} removed` : ""} · Review works</summary>
+            <ul>
+              {artworks.map(art => {
+                const previous = previousWorks.get(art.id);
+                return (
+                  <li key={art.id}>
+                    <span>{art.title || "Untitled artwork"}</span>
+                    <strong>
+                      {art.hidden ? "Hidden" : previous?.hidden ? "Shown again" :
+                        editing && previousWorks.size && !previous ? "New" : "Visible"}
+                    </strong>
+                  </li>
+                );
+              })}
+              {removedWorks.map(([id, art]) => (
+                <li key={id}><span>{art.title || "Untitled artwork"}</span><strong>Removed</strong></li>
+              ))}
+            </ul>
+          </details>
+        )}
         {issues.length > 0 && (
           <ul className="publish-review-list">
             {issues.map((issue) => (
@@ -2924,21 +3083,19 @@ function PublishReviewDialog({
                   <strong>{issue.title}</strong>
                   <p>{issue.detail}</p>
                 </div>
-                {issue.targetId && (
-                  <button onClick={() => onFocusIssue(issue)}>Fix</button>
-                )}
+                <button disabled={publishing} aria-label={`Fix ${issue.title}`} onClick={() => onFocusIssue(issue)}>Fix</button>
               </li>
             ))}
           </ul>
         )}
-        {guestEligible ? (
+        {!identityReady ? null : guestEligible ? (
           <div className="publish-account-gate">
             <span aria-hidden="true">7</span>
             <div>
               <strong>Publish as a guest. No signup needed.</strong>
               <p>No profile. Request up to 7 days in Explore; listing starts only if approved. The link stays live during the 365-day hosting preview.</p>
               <p>Create an account in this browser to keep control and make updates. Signing into an existing account does not transfer this Space.</p>
-              <button type="button" className="text-link" onClick={onOpenAccount}>Create an account instead →</button>
+              <button type="button" className="text-link" disabled={publishing} onClick={onOpenAccount}>Create an account instead →</button>
             </div>
           </div>
         ) : !accountEligible ? (
@@ -2956,8 +3113,13 @@ function PublishReviewDialog({
               {visibilityLabel[editing.visibility]} · Revision {editing.revision + 1} · Visibility, placements and expiry stay unchanged.
               {publicReviewCopy ? ` ${publicReviewCopy}` : ""}
             </span>
+            <span>
+              {editing.visibility === "public"
+                ? `Explore ${editing.exploreListed === false ? "off" : "requested"} · Hub profile ${editing.creatorProfileListed === false || editing.guestPublication ? "off" : "requested"}`
+                : "This Space stays off Explore and public profiles."}
+            </span>
           </div>
-        ) : <fieldset className="publish-visibility">
+        ) : <fieldset className="publish-visibility" disabled={publishing}>
           <legend>Visibility and duration</legend>
           {(["public", "unlisted", "private"] as GalleryVisibility[]).map(
             (option) => {
@@ -2983,8 +3145,8 @@ function PublishReviewDialog({
           )}
           <small>Billing is not active. Account Spaces use an extended preview period for now.</small>
         </fieldset>}
-        {!editing && (
-          <fieldset className="publish-visibility publish-placement" disabled={!guestEligible && visibility !== "public"}>
+        {identityReady && !editing && (
+          <fieldset className="publish-visibility publish-placement" disabled={publishing || (!guestEligible && visibility !== "public")}>
             <legend>Where this Space appears</legend>
             <label>
               <input
@@ -3005,17 +3167,18 @@ function PublishReviewDialog({
               />
               <span>
                 <strong>Request Creator Hub placement</strong>
-                Creator profile and follower request; visible only if approved.
+                Requires an approved Space and a public Creator profile.
               </span>
             </label>}
             {!guestEligible && visibility !== "public" && (
-              <small>Placement becomes available when visibility is Public.</small>
+              <small>Placements were cleared. If you switch back to Public, choose them again.</small>
             )}
             {visibility === "public" && (
               <small>Placement choices save with publication; listings start only if approved.</small>
             )}
           </fieldset>
         )}
+        <p className="studio-review-note">Publishing creates no Hub post. Share from My Spaces when you are ready.</p>
         {publishError && (
           <p className="publish-review-error" role="alert">
             {publishError}
@@ -3027,10 +3190,13 @@ function PublishReviewDialog({
             onClick={accountEligible || guestEligible ? onPublish : onOpenAccount}
             disabled={
               publishing
+              || !identityReady
               || ((accountEligible || guestEligible) && blockers > 0)
             }
           >
-            {publishStatus === "preparing"
+            {!identityReady
+              ? publishError ? "Review required" : "Checking account…"
+              : publishStatus === "preparing"
               ? "Preparing Space preview image…"
               : publishStatus === "publishing"
                 ? "Publishing…"
@@ -3057,21 +3223,24 @@ function WallPicker({
   artworks,
   activeWall,
   locked,
+  onPreview,
   onChoose,
 }: {
   templateId: TemplateId;
   artworks: Artwork[];
   activeWall: WallId;
   locked?: boolean;
+  onPreview: (wall: WallId) => void;
   onChoose: (wall: WallId) => void;
 }) {
   const walls = availableWalls(templateId);
+  const [viewedWall, setViewedWall] = useState(activeWall);
   return (
     <div className="wall-picker">
       <div className="wall-picker__intro">
         <div>
-          <strong>Choose a wall</strong>
-          <p>The camera will take you there.</p>
+          <strong>Preview a wall</strong>
+          <p>Hanging on {wallLabel(templateId, activeWall)}.</p>
         </div>
         <span className="wall-picker__count">{artworks.length}</span>
       </div>
@@ -3086,16 +3255,23 @@ function WallPicker({
             <button
               type="button"
               key={wall}
-              className={activeWall === wall ? "active" : ""}
-              disabled={locked && activeWall !== wall}
-              aria-pressed={activeWall === wall}
-              onClick={() => onChoose(wall)}
+              className={viewedWall === wall ? "active" : ""}
+              aria-pressed={viewedWall === wall}
+              onClick={() => {
+                setViewedWall(wall);
+                onPreview(wall);
+              }}
             >
               {wallLabel(templateId, wall)} · {count}
             </button>
           );
         })}
       </div>
+      {viewedWall !== activeWall && (
+        <button type="button" disabled={locked} className="studio-wall-confirm" onClick={() => onChoose(viewedWall)}>
+          {locked ? "Unlock placement to move" : `Move here · ${wallLabel(templateId, viewedWall)}`}
+        </button>
+      )}
     </div>
   );
 }

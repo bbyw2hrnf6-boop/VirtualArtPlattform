@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   boundedModerationSourceReports,
+  creatorCommentModerationTarget,
   creatorPostModerationCaseId,
   creatorPostReportId,
   creatorReportPrincipal,
@@ -18,6 +19,20 @@ describe("moderation intake policy", () => {
       .not.toBe(creatorPostReportId("reporter", "target", "post"));
     expect(creatorPostModerationCaseId("target", "post"))
       .toBe(creatorPostModerationCaseId("target", "post"));
+  });
+
+  it("keeps a reported reply separate from the author's post and adjacent replies", () => {
+    const author = { authorCreatorId: "sam" };
+    const reported = creatorCommentModerationTarget("lin", "mara", "p", "c", author)!;
+    const repeated = creatorCommentModerationTarget("tom", "mara", "p", "c", author)!;
+    expect(reported.target).toEqual({ creatorId: "sam", postCreatorId: "mara", postId: "p", commentId: "c" });
+    expect(reported.caseId).toBe(repeated.caseId);
+    expect(reported.reportId).not.toBe(repeated.reportId);
+    expect(reported.caseId).not.toBe(creatorPostModerationCaseId("mara", "p"));
+    expect(reported.caseId).not.toBe(creatorCommentModerationTarget("lin", "mara", "p", "c2", author)?.caseId);
+    expect(creatorCommentModerationTarget("lin", "mara", "p", "c", undefined)).toBeNull();
+    expect(creatorCommentModerationTarget("lin", "mara", "p", "c", { ...author, moderationStatus: "removed" })).toBeNull();
+    expect(creatorCommentModerationTarget("lin", "mara", "p", "x/y", author)).toBeNull();
   });
 
   it("lets an authenticated account report without requiring a Creator profile", () => {

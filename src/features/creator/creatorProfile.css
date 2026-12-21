@@ -239,11 +239,11 @@
 .creator-space-card__cover img { width: 100%; height: 100%; display: block; object-fit: cover; transition: transform .7s cubic-bezier(.2,.65,.25,1), filter .7s ease; }
 .creator-space-card:hover img { transform: scale(1.018); filter: saturate(1.05); }
 .creator-space-card__cover > span { display: grid; height: 100%; place-items: center; color: #5d6055; font: clamp(60px, 8vw, 112px)/1 Instrument; }
-.creator-space-card > div:last-child { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; }
+.creator-space-card > a > div:last-child { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; }
 .creator-space-card small { grid-column: 1 / -1; color: #676960; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; }
 .creator-space-card h3 { margin: 6px 0 0; font: clamp(31px, 3.2vw, 49px)/.95 Instrument; }
 .creator-space-card:first-child h3 { font-size: clamp(42px, 5vw, 72px); }
-.creator-space-card > div:last-child > span { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.creator-space-card > a > div:last-child > span { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 .creator-profile__empty { display: grid; min-height: 250px; place-items: center; border: 1px solid #afaea5; color: #66675f; }
 
 .creator-profile__post-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid #50514b; }
@@ -335,4 +335,32 @@
   .creator-space-card__cover img { transition: none; }
   .creator-profile__featured-space:hover .creator-profile__featured-media img,
   .creator-space-card:hover img { transform: none; }
+}
+
+.creator-profile { font-family: Manrope,sans-serif; }
+.creator-profile--paper, .creator-profile--paper .creator-profile__identity, .creator-profile__embedded-toolbar { background: #f7f6f1; }
+.creator-profile__embedded-toolbar button:not(.space-share__trigger):not(.space-share__action), .creator-profile__social a, .creator-space-card__save { display: inline-flex; align-items: center; justify-content: flex-start; min-height: 44px; border: none; background: transparent; color: inherit; padding: 6px 0; font: 700 14px/1.45 Manrope,sans-serif; gap: 8px; cursor: pointer; }
+.creator-profile__social button { border-radius: 4px; text-transform: none; font-size: 14px; letter-spacing: normal; }
+.creator-profile__social button:not(.is-following) { background: #d9ff43; color: #191a18; border-color: #afc83b; }
+.creator-profile__social small { font-size: 14px; }
+.creator-space-card > a { display: grid; gap: 16px; text-decoration: none; color: inherit; min-width: 0; }
+.creator-space-card__save { justify-self: start; border-bottom: 1px solid currentColor; }
+.creator-space-card__save[aria-pressed=true] { background: #e7eddf; color: #184732; padding-inline: 14px; }
+.creator-profile__post-space { display: grid; min-width: 0; gap: 8px; margin-bottom: 18px; color: #eaf3c9; text-decoration: none; }
+.creator-profile__post-space img { width: 100%; max-height: 270px; object-fit: cover; border-radius: 4px; }
+.creator-profile__post-space small { display: block; margin-top: 6px; font-size: 13px; color: #d0d3ca; letter-spacing: normal; }
+.creator-profile :focus-visible { outline: 3px solid #1c48b8; outline-offset: 3px; scroll-margin-block: 155px 110px; }
+.creator-profile__posts :focus-visible, .creator-profile--ink .creator-profile__identity :focus-visible { outline-color: #d9ff43; }
+@media (max-width: 760px) {
+  .creator-profile--embedded .creator-profile__hero { min-height: auto; grid-template-columns: minmax(0,1fr); }
+  .creator-profile__title-cover { height: clamp(90px, 14svh, 146px); }
+  .creator-profile__identity { padding: 22px 4%; }
+  .creator-profile__mark { width: 64px; margin-bottom: 18px; }
+  .creator-profile__identity h1 { margin-top: 8px; font-size: clamp(40px, 11vw, 58px); line-height: 1; }
+  .creator-profile__bio { margin-top: 12px; }
+  .creator-profile__social { order: 0; margin-top: 16px; gap: 8px; }
+  .creator-profile__facts { margin-top: 22px; }
+  .creator-profile__featured-space { min-height: 47svh; }
+  .creator-profile__portfolio,.creator-profile__posts { padding: 28px 4%; }
+  .creator-profile__section-heading h2 { font-size: clamp(35px, 10vw, 50px); }
 }

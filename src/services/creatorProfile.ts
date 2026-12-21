@@ -4,7 +4,10 @@ import type { AccountSession } from "./accountTypes";
 import { callFirebaseFunction } from "./lazyFirebaseFunctions";
 
 export function creatorHandleBase(session: Pick<AccountSession, "nickname" | "displayName" | "email">) {
-  const source = session.nickname || session.displayName || session.email?.split("@")[0] || "creator";
+  const source = [session.nickname, session.displayName]
+    .map((name) => name?.trim())
+    .find((name) => name && !name.includes("@"));
+  if (!source) return "";
   const normalized = source
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -185,11 +188,36 @@ export async function checkCreatorHandle(handle: string) {
   );
 }
 
-export async function saveCreatorProfile(profile: CreatorProfile) {
+export type CreatorMediaConsent = { image: boolean; cover: boolean; updatedAt: string };
+
+/** Changing stored media and exposing it must be separate, ordered steps.
+ * Consent belongs to the reviewed server revision, never to a local timestamp. */
+export function creatorProfileSavePlan(profile: CreatorProfile, options: {
+  published: boolean;
+  mediaChanged: boolean;
+  confirmProfile: boolean;
+  confirmImage: boolean;
+  confirmCover: boolean;
+}): { profile: CreatorProfile; prepareOnly: boolean; publicMediaConsent?: CreatorMediaConsent } | null {
+  if (options.published || !profile.profilePublic) return { profile, prepareOnly: false };
+  if (options.mediaChanged) return { profile: { ...profile, profilePublic: false }, prepareOnly: true };
+  if (!options.confirmProfile) return null;
+  if (!profile.imagePresent && !profile.coverPresent) return { profile, prepareOnly: false };
+  if (!profile.updatedAt || (profile.imagePresent && !options.confirmImage)
+    || (profile.coverPresent && !options.confirmCover)) return null;
+  return {
+    profile, prepareOnly: false,
+    publicMediaConsent: {
+      image: profile.imagePresent, cover: profile.coverPresent, updatedAt: profile.updatedAt,
+    },
+  };
+}
+
+export async function saveCreatorProfile(profile: CreatorProfile, publicMediaConsent?: CreatorMediaConsent) {
   return creatorCallableWithRetry(() =>
-    callFirebaseFunction<CreatorProfile, { profile: CreatorProfile; publicUrl: string }>(
+    callFirebaseFunction<CreatorProfile & { publicMediaConsent?: CreatorMediaConsent }, { profile: CreatorProfile; publicUrl: string }>(
       "saveLieuvaCreatorProfile",
-      profile,
+      publicMediaConsent ? { ...profile, publicMediaConsent } : profile,
     ),
   );
 }
@@ -239,6 +267,7 @@ export async function saveCreatorProfileCover(file?: File, remove = false) {
 }
 
 export type CreatorFollowState = {
+  blocked?: boolean;
   following: boolean;
   followerCount: number;
   canFollow: boolean;
@@ -261,6 +290,8 @@ export type CreatorNotification = {
   createdAt: string;
   read: boolean;
   postId?: string;
+  postHandle?: string;
+  commentId?: string;
   bodyPreview?: string;
   reply?: boolean;
 };
@@ -275,7 +306,14 @@ export function creatorNotificationPostAnchor(notification: CreatorNotification)
     : null;
 }
 
+export type CreatorSpaceReference = {
+  id: string;
+  revision: number;
+  artworkId?: string;
+};
+
 export type CreatorPost = {
+  space?: CreatorSpaceReference & { title: string; coverUrl?: string; artworkTitle?: string };
   id: string;
   handle: string;
   displayName: string;
@@ -316,18 +354,21 @@ export type CreatorComment = {
   replyToDisplayName?: string;
 };
 
-export async function loadCreatorPostComments(handle: string, postId: string) {
-  const result = await creatorCallableWithRetry(() => callFirebaseFunction<
-      { handle: string; postId: string },
-      { comments: CreatorComment[] }
-    >("getLieuvaCreatorPostComments", { handle, postId }));
-  return result.comments;
+export async function loadCreatorPostCommentsPage(handle: string, postId: string, beforeCommentId?: string) {
+  return creatorCallableWithRetry(() => callFirebaseFunction<
+    { handle: string; postId: string; beforeCommentId?: string },
+    { comments: CreatorComment[]; hasMore?: boolean; olderCursor?: string }
+  >("getLieuvaCreatorPostComments", { handle, postId, ...(beforeCommentId ? { beforeCommentId } : {}) }));
 }
 
-export async function loadCreatorHome(includeViewerState = true) {
-  return callFirebaseFunction<{ includeViewerState: boolean }, CreatorHomePayload>(
+export async function loadCreatorPostComments(handle: string, postId: string) {
+  return (await loadCreatorPostCommentsPage(handle, postId)).comments;
+}
+
+export async function loadCreatorHome(includeViewerState = true, postId?: string, postHandle?: string) {
+  return callFirebaseFunction<{ includeViewerState: boolean; postId?: string; postHandle?: string }, CreatorHomePayload>(
     "getMyLieuvaCreatorHome",
-    { includeViewerState },
+    { includeViewerState, ...(postId ? { postId } : {}), ...(postHandle ? { postHandle } : {}) },
   );
 }
 
@@ -342,10 +383,10 @@ export async function markCreatorNotificationsRead(notificationIds: readonly str
   return result;
 }
 
-export async function createCreatorPost(body: string) {
-  const result = await callFirebaseFunction<{ body: string }, { post: CreatorPost }>(
+export async function createCreatorPost(body: string, space?: CreatorSpaceReference) {
+  const result = await callFirebaseFunction<{ body: string; space?: CreatorSpaceReference }, { post: CreatorPost }>(
     "createLieuvaCreatorPost",
-    { body },
+    { body, ...(space ? { space } : {}) },
   );
   return result.post;
 }
@@ -353,7 +394,7 @@ export async function createCreatorPost(body: string) {
 export async function interactCreatorPost(
   handle: string,
   postId: string,
-  input: { action: "react" | "unreact" } | { action: "comment"; body: string; parentCommentId?: string } | { action: "report"; reason: "spam" | "harassment" | "rights" | "unsafe" | "other" },
+  input: { action: "react" | "unreact" } | { action: "comment"; body: string; parentCommentId?: string } | { action: "report"; commentId?: string; reason: "spam" | "harassment" | "rights" | "unsafe" | "other" },
 ) {
   return callFirebaseFunction<
     { handle: string; postId: string } & typeof input,

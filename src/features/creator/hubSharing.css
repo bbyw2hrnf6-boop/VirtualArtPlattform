@@ -1,0 +1,32 @@
+/* Shared between the Hub and the account's room manager. */
+.hub-visitor-share,.hub-space-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.hub-visitor-share small,.hub-space-tools small,.hub-visitor-share input{flex:1 1 100%;min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.55}
+.hub-visitor-share input{background:#fff;border:1px solid #aeb0a7;color:#20221f;padding:12px;font-size:16px}
+.hub-visitor-share :is(button,a),.creator-hub .hub-space-tools :is(button,a),.creator-hub .hub-preview button,.creator-hub .hub-comment-more{display:inline-flex;justify-content:center;align-items:center;font:650 13px/1.35 Manrope,Arial,sans-serif;letter-spacing:normal;color:#191a18;background:#fff;border:1px solid #b1b3aa;border-radius:5px;text-transform:none;text-decoration:none;min-height:44px;padding:8px 13px;overflow-wrap:anywhere;white-space:normal;cursor:pointer;max-width:100%}
+.hub-visitor-share :is(button,a):hover,.creator-hub .hub-space-tools :is(button,a):hover,.creator-hub .hub-preview button:hover{border-color:#171817;background:#f0f3e7}
+.creator-hub .hub-space-tools .hub-space-tools__post,.creator-hub .hub-preview button[type=submit]{background:#d9ff43;color:#181917;border-color:#acc639}
+.creator-hub .hub-space-tools .hub-space-tools__post:hover,.creator-hub .hub-preview button[type=submit]:hover{background:#defe7e}
+.hub-visitor-share :focus-visible,.creator-hub .hub-room :focus-visible{outline:2px solid #2749cd;outline-offset:3px}
+.creator-hub .hub-room{display:grid;gap:10px;padding-block:18px;border-bottom:1px solid #d5d6cd;min-width:0;overflow-wrap:anywhere}
+.creator-hub .hub-room__visit{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:13px;color:#191a18;text-decoration:none}
+.creator-hub .hub-room__visit>span{display:grid;place-items:center;aspect-ratio:1;overflow:hidden;background:#e6ead9;font-size:25px;border-radius:4px}
+.hub-room__visit img{width:100%;height:100%;object-fit:cover}
+.creator-hub .hub-room__visit strong{font:400 25px/1.05 Instrument,Georgia,serif}
+.creator-hub .hub-room__visit small,.creator-hub .hub-room small,.creator-hub .hub-visitor-share small,.creator-hub .hub-room__review p{display:block;color:#50534b;font:500 13px/1.5 Manrope,sans-serif;margin:3px 0}
+.creator-hub .hub-room__review,.creator-hub .hub-preview{padding:16px;border:1px solid #cdd1bd;border-radius:5px;background:#f3f6e8;color:#171c16;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.creator-hub .hub-attachment{display:grid;gap:8px;min-width:0;width:100%;font-size:14px;font-weight:650;color:#25382b}
+.creator-hub .hub-attachment select{background:#fff;border:1px solid #999e90;color:#181a18;min-height:44px;min-width:0;max-width:100%;width:100%;font-size:16px;padding:8px;border-radius:4px;text-overflow:ellipsis}
+.creator-hub .hub-preview p{margin:0;color:#242821;white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere}
+.creator-hub .hub-preview small{line-height:1.5}
+.creator-hub .hub-post-space{display:grid;gap:10px;margin:12px 0 16px}
+.creator-hub .hub-post-space>a{display:grid;gap:8px;color:#1c3e30;text-decoration:none;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.hub-post-space img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;border-radius:4px}
+.creator-hub .hub-post-space>a:hover{text-decoration:underline}
+.creator-hub .hub-post-space small{display:block;color:#50534a;font-size:13px}
+.creator-hub .hub-post-space .hub-post-caption{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.creator-hub .creator-post .hub-comment-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:flex-start}
+.creator-hub .creator-post .hub-comment-actions button{color:#254d36;background:transparent;font-size:14px;line-height:1.2;min-height:44px;padding:6px;cursor:pointer}
+.creator-hub .creator-post .hub-comment-actions button+button{font-weight:500;color:#5f534e}
+.creator-hub .creator-report-dialog blockquote{margin:8px 0 12px;border-left:3px solid #4f7258;padding:9px 14px;max-height:96px;overflow:auto;overflow-wrap:anywhere;line-height:1.55}
+.creator-hub .hub-recent{text-decoration:underline;color:#305842;font-size:14px}
+@media(max-width:700px){.creator-hub .hub-space-tools>*:not(small),.creator-hub .hub-visitor-share>*:not(small){flex:1 1 auto}.creator-hub .hub-room__visit{grid-template-columns:64px minmax(0,1fr)}.creator-hub .creator-post:has(.creator-post__discussion) .hub-post-space img{max-height:20svh;object-fit:contain;background:#eeede5}}

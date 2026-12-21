@@ -344,7 +344,14 @@ test('Arrange redraws camera and roof changes and resumes Walk preview', async (
   await expect(done).toBeFocused();
   await page.getByRole('button', { name: 'Lock placement', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Horizontal' })).toBeDisabled();
-  await expect(page.locator('.wall-picker button:disabled')).toHaveCount(3);
+  const moveWall = page.getByRole('combobox', { name: 'Move to wall' });
+  const lockedWall = await moveWall.inputValue();
+  const alternatives = page.locator('.wall-picker__grid button[aria-pressed="false"]:enabled');
+  await expect(alternatives).toHaveCount(3);
+  await alternatives.first().click();
+  await expect(page.locator('.studio-wall-confirm')).toBeDisabled();
+  await expect(moveWall).toBeDisabled();
+  await expect(moveWall).toHaveValue(lockedWall);
   await done.click();
   await expect(firstWork).toBeFocused();
 });

@@ -19,6 +19,7 @@ export function GalleryAccessManager({
     "loading",
   );
   const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -43,10 +44,16 @@ export function GalleryAccessManager({
     if (!email.trim() || status === "saving") return;
     setStatus("saving");
     setError(undefined);
+    setNotice("");
     try {
       await galleryRepository.setMember(galleryId, email, role);
-      setMembers(await galleryRepository.listMembers(galleryId));
+      setNotice(`Invitation created for ${email.trim()}. They have seven days to accept.`);
       setEmail("");
+      try {
+        setMembers(await galleryRepository.listMembers(galleryId));
+      } catch {
+        setError("Invitation saved. Reopen access to reload the member list.");
+      }
     } catch (caught) {
       setError(firebaseActionErrorMessage(caught, "Access could not be saved."));
     } finally {
@@ -73,6 +80,7 @@ export function GalleryAccessManager({
             <input
               type="email"
               required
+              disabled={status !== "ready"}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="name@example.com"
@@ -80,30 +88,34 @@ export function GalleryAccessManager({
           </label>
           <label>
             Role
-            <select value={role} onChange={(event) => setRole(event.target.value as typeof role)}>
+            <select value={role} disabled={status !== "ready"} onChange={(event) => setRole(event.target.value as typeof role)}>
               <option value="viewer">Viewer</option>
               <option value="editor">Editor</option>
             </select>
           </label>
-          <button disabled={status !== "ready"}>Add</button>
+          <button type="submit" disabled={status !== "ready"}>Invite</button>
         </form>
         <p className="gallery-access__note">
-          Invitations remain pending until the recipient accepts them in LIEUVA.
-          Viewers can then enter private Spaces; Editors can also update content.
+          Invitations must be accepted in My Spaces within seven days. Viewers can then visit, and editors can update content.
+          Access lasts until revoked or the Space closes.
         </p>
+        {notice && <p className="gallery-access__status" role="status">{notice}</p>}
         {status === "loading" ? (
           <p className="gallery-access__status">Loading access…</p>
         ) : (
           <ul>
             {members.map((member) => (
-              <li key={member.email}>
+              <li key={member.inviteId ?? member.email}>
                 <span><strong>{member.email}</strong>{member.role} · {member.status ?? "active"}</span>
                 <button
                   type="button"
                   disabled={status === "saving"}
+                  aria-label={`Remove access and pending invitations for ${member.email}`}
                   onClick={() => {
+                    if (!window.confirm(`Remove access and any pending invitation for ${member.email}?`)) return;
                     setStatus("saving");
                     setError(undefined);
+                    setNotice("");
                     void galleryRepository
                       .removeMember(galleryId, member.email)
                       .then(() => setMembers((current) => current.filter((item) => item.email !== member.email)))

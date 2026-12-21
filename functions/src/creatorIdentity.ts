@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import type { CreatorPostSpace } from "./creatorSpacePost.js";
 
 export const CREATOR_HANDLE_MIN = 3;
 export const CREATOR_HANDLE_MAX = 30;
@@ -51,6 +52,7 @@ export type PublicCreatorPost = {
   createdAt: string;
   reactionCount: number;
   commentCount: number;
+  space?: CreatorPostSpace;
 };
 
 export type PublicCreatorComment = {

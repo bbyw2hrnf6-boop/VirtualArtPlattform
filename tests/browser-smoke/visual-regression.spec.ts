@@ -65,7 +65,7 @@ for (const viewport of viewports) {
     await page.goto('/creator-hub');
     const hub = page.locator('.creator-hub');
     await expect(hub).toBeVisible();
-    await expect(hub.getByRole('heading', { name: /Make a place/ })).toBeVisible();
+    await expect(hub.getByRole('heading', { name: /Meet the artists/ })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot(
       `creator-hub-${viewport.name}.png`,

@@ -18,7 +18,9 @@ export function searchPublicDirectory(
   if (!needle) return { spaces, creators: [] };
   return {
     spaces: spaces.filter((space) =>
-      searchable(`${space.title} ${space.artist}`).includes(needle),
+      searchable(`${space.title} ${space.artist}`).includes(needle)
+      || space.artworks?.some((art) => !art.hidden
+        && searchable(`${art.title ?? ""} ${art.medium ?? ""}`).includes(needle)),
     ),
     creators: creators.filter((creator) => needle.startsWith("@")
       ? needle.length > 1 && searchable(`@${creator.handle}`).startsWith(needle)

@@ -208,6 +208,30 @@ export function publishedGalleryProjectId(galleryId: string): string {
   return `published-${galleryId}`;
 }
 
+// A quota error can leave an older IndexedDB value behind after the
+// localStorage fallback has already committed a newer publication or edit.
+function latestDraft(primary: StoredGalleryDraft | null, backup: StoredGalleryDraft | null) {
+  if (!primary || !backup) return primary ?? backup;
+  return backup.revision > primary.revision ||
+    (backup.revision === primary.revision && backup.savedAt > primary.savedAt)
+    ? backup : primary;
+}
+
+class DraftChangedError extends Error {
+  constructor() {
+    super("This draft changed in another window. Reopen My Spaces to review the latest version.");
+  }
+}
+
+function checkExpectedDraft(actual: StoredGalleryDraft | null, expected?: StoredGalleryDraft | null) {
+  // Only a hand-off that explicitly inspected a previous record opts in.
+  if (expected === undefined) return;
+  if (actual === null && expected === null) return;
+  if (!actual || !expected || actual.revision !== expected.revision || actual.savedAt !== expected.savedAt
+    || actual.projectId !== expected.projectId || actual.publication?.revision !== expected.publication?.revision
+    || JSON.stringify(actual.draft) !== JSON.stringify(expected.draft)) throw new DraftChangedError();
+}
+
 export async function loadGalleryDraft(
   projectId: string,
 ): Promise<StoredGalleryDraft | null> {
@@ -218,9 +242,8 @@ export async function loadGalleryDraft(
       request.onerror = () =>
         fail(request.error ?? new Error("Draft could not be read."));
     });
-    return isStoredDraft(result, projectId)
-      ? result
-      : readFallback(projectId) ?? readLegacyFallback(projectId);
+    return latestDraft(isStoredDraft(result, projectId) ? result : null, readFallback(projectId))
+      ?? readLegacyFallback(projectId);
   } catch {
     return readFallback(projectId) ?? readLegacyFallback(projectId);
   }
@@ -243,7 +266,8 @@ export async function listGalleryDrafts(
   }
   const byProject = new Map(records.map((record) => [record.projectId, record]));
   listFallback().forEach((record) => {
-    if (!byProject.has(record.projectId)) byProject.set(record.projectId, record);
+    if (latestDraft(byProject.get(record.projectId) ?? null, record) === record)
+      byProject.set(record.projectId, record);
   });
   (["white-cube", "nocturne", "pavilion"] as TemplateId[]).forEach(
     (legacyTemplate) => {
@@ -263,6 +287,7 @@ export async function saveGalleryDraft(
   revision: number,
   publication?: GalleryEditTarget,
   publishedDraftSignature?: string,
+  expected?: StoredGalleryDraft | null,
 ): Promise<StoredGalleryDraft> {
   const createRecord = (
     preservedPublication?: GalleryEditTarget,
@@ -284,22 +309,31 @@ export async function saveGalleryDraft(
           }
         : {}),
     });
+  let currentRecord: StoredGalleryDraft | null = null;
   try {
     const saved = await withStore<StoredGalleryDraft>("readwrite", (store, finish, fail) => {
       const current = store.get(projectId);
       current.onerror = () =>
         fail(current.error ?? new Error("Existing draft could not be checked."));
       current.onsuccess = () => {
-        const existing: unknown = current.result;
-        if (isStoredDraft(existing, projectId) && existing.revision > revision) {
+        const existing = latestDraft(
+          isStoredDraft(current.result, projectId) ? current.result : null,
+          readFallback(projectId),
+        );
+        currentRecord = existing;
+        try {
+          checkExpectedDraft(existing, expected);
+        } catch (error) {
+          fail(error as Error);
+          return;
+        }
+        if (existing && existing.revision > revision) {
           finish(existing);
           return;
         }
         const record = createRecord(
-          isStoredDraft(existing, projectId) ? existing.publication : undefined,
-          isStoredDraft(existing, projectId)
-            ? existing.publishedDraftSignature
-            : undefined,
+          existing?.publication,
+          existing?.publishedDraftSignature,
         );
         const request = store.put(record);
         request.onsuccess = () => finish(record);
@@ -308,14 +342,18 @@ export async function saveGalleryDraft(
       };
     });
     try {
-      localStorage.removeItem(`${FALLBACK_PREFIX}${projectId}`);
+      const backup = readFallback(projectId);
+      if (backup && latestDraft(saved, backup) === saved && backup.revision < saved.revision)
+        localStorage.removeItem(`${FALLBACK_PREFIX}${projectId}`);
     } catch {
       // Storage may be disabled.
     }
     return saved;
-  } catch {
+  } catch (error) {
+    if (error instanceof DraftChangedError) throw error;
+    const existing = latestDraft(currentRecord, readFallback(projectId));
+    checkExpectedDraft(existing, expected);
     try {
-      const existing = readFallback(projectId);
       if (existing && existing.revision > revision) return existing;
       const record = createRecord(
         existing?.publication,

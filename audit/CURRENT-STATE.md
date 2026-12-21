@@ -6,6 +6,10 @@ Use `git status`, `git log`, the GitHub workflow and `/release.json` for the act
 
 LIEUVA provides the landing story, Explore, Creator Hub/profiles, account/access management, three-template Studio, local drafts and recovery, artwork/room editing, Arrange, Walk Preview, publication review, canonical Space sharing and the Danny reference exhibition.
 
+Studio hands published Spaces to My Spaces in the Creator Hub. Owners can send visitor links to public or unlisted Spaces. Sharing a Space in a post requires a public profile and a current, public, active owned revision. If the Space is withdrawn or replaced, readers lose the attached thread. Listing on the profile and in Explore remain distinct, subject to approval. Changing access never writes a feed post.
+
+The Hub and separate on-demand account panels add 13 KiB to the aggregate JavaScript allowance and 2 KiB to aggregate CSS. Entry, individual lazy chunk, Studio asset limits and product targets remain unchanged.
+
 Studio remains the product authoring boundary. Its templates are White Cube, Warm Gallery (`nocturne`) and Grand Forum (`pavilion`). Obsidian, Sculpture Pavilion and Forest Fold House are separate, read-only bespoke showcases: they share visitor controls and non-WebGL image fallbacks, but do not create Studio templates, Firebase publications or schema migrations.
 
 All three bespoke showcases offer guided visits. Obsidian and Sculpture open with skippable 26/28-second flights; Forest offers a 38-second flight through real entries and stairs. The homepage offers an opt-in 20-second video montage with original sound across all three worlds and persistent Explore links. Media loads only after Play, with 1080p/720p delivery and no homepage showcase WebGL contexts. Reduced motion uses free Walk and static chapters; changing the preference unloads the film. See [showcase direction](../src/features/showcase/README.md) for camera ownership, loading and qualification boundaries.

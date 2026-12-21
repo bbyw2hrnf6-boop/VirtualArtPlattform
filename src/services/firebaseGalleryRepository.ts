@@ -51,6 +51,7 @@ import {
 } from "./galleryStoragePaths";
 import type {
   GalleryDistribution,
+  GallerySettingGuard,
   GalleryEditTarget,
   GalleryMember,
   GalleryRole,
@@ -440,6 +441,41 @@ async function mapWithConcurrency<T, R>(
   );
   if (failed) throw failed.reason;
   return results;
+}
+
+// The Firestore rules cap a single list request. A full account can have
+// several pages of Spaces, members and historical invitations.
+async function accountDocuments(base: Query<DocumentData>) {
+  const docs: QueryDocumentSnapshot<DocumentData>[] = [];
+  let cursor: QueryDocumentSnapshot<DocumentData> | undefined;
+  for (;;) {
+    const page = await getDocs(cursor
+      ? query(base, startAfter(cursor), limit(30))
+      : query(base, limit(30)));
+    docs.push(...page.docs);
+    if (page.docs.length < 30) return docs;
+    cursor = page.docs.at(-1);
+  }
+}
+
+async function sharedMemberships(email: string) {
+  try {
+    return await accountDocuments(query(collectionGroup(firebaseDb, "members"), where("email", "==", email)));
+  } catch (error) {
+    if (!firebaseErrorCode(error).includes("permission-denied") &&
+        !firebaseErrorCode(error).includes("failed-precondition")) throw error;
+    // Some rule sets only allow reads scoped to a single Space. The invite
+    // identifies a candidate, but only the live membership can grant a role.
+    const invites = await accountDocuments(query(collection(firebaseDb, "galleryInvites"), where("email", "==", email)));
+    const ids = new Set(invites.flatMap((invite) => {
+      const { galleryId, status } = invite.data();
+      return status === "accepted" && typeof galleryId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(galleryId)
+        ? [galleryId] : [];
+    }));
+    const members = await mapWithConcurrency([...ids], 4, (id) =>
+      getDoc(doc(firebaseDb, "galleries", id, "members", email)));
+    return members.filter((member) => member.exists());
+  }
 }
 
 export class FirebaseGalleryRepository implements GalleryRepository {
@@ -926,7 +962,7 @@ export class FirebaseGalleryRepository implements GalleryRepository {
     return records.slice(0, 12);
   }
 
-  async mine(): Promise<GalleryRecord[]> {
+  async mine(onPartial?: () => void): Promise<GalleryRecord[]> {
     const owner = await this.authenticatedUser();
     if (owner.isAnonymous)
       throw new Error("Sign in to see Spaces saved to your account.");
@@ -936,43 +972,38 @@ export class FirebaseGalleryRepository implements GalleryRepository {
     const owned = query(
       collection(firebaseDb, "galleries"),
       where("ownerId", "==", owner.uid),
-      limit(30),
     );
     const [ownedResult, sharedResult] = await Promise.allSettled([
-      getDocs(owned),
+      accountDocuments(owned),
       owner.email && owner.emailVerified
-        ? getDocs(query(
-            collectionGroup(firebaseDb, "members"),
-            where("email", "==", owner.email.toLowerCase()),
-            limit(30),
-          ))
+        ? sharedMemberships(owner.email.toLowerCase())
         : Promise.resolve(undefined),
     ]);
     if (ownedResult.status === "rejected") throw ownedResult.reason;
-    if (sharedResult.status === "rejected")
+    if (sharedResult.status === "rejected") {
+      onPartial?.();
       console.warn("Shared rooms could not be listed.", sharedResult.reason);
+    }
     const entries = new Map<string, {
-      snapshot: (typeof ownedResult.value.docs)[number];
+      snapshot: QueryDocumentSnapshot<DocumentData>;
       role: GalleryRole;
     }>();
-    ownedResult.value.docs.forEach((snapshot) => {
+    ownedResult.value.forEach((snapshot) => {
       entries.set(snapshot.id, { snapshot, role: "owner" });
     });
     if (sharedResult.status === "fulfilled" && sharedResult.value) {
-      const shared = await Promise.allSettled(
-        sharedResult.value.docs.map(async (membership) => {
-          const role = membership.data().role;
-          if (role !== "editor" && role !== "viewer") return null;
+      await mapWithConcurrency(sharedResult.value, 4, async (membership) => {
+        try {
+          const { role, status } = membership.data();
+          if ((role !== "editor" && role !== "viewer") || (status && status !== "active")) return;
           const galleryReference = membership.ref.parent.parent;
-          if (!galleryReference) return null;
+          if (!galleryReference || entries.has(galleryReference.id)) return;
           const snapshot = await getDoc(galleryReference);
-          return snapshot.exists() ? { snapshot, role } : null;
-        }),
-      );
-      shared.forEach((result) => {
-        if (result.status !== "fulfilled" || !result.value) return;
-        if (!entries.has(result.value.snapshot.id))
-          entries.set(result.value.snapshot.id, result.value);
+          if (snapshot.exists() && !entries.has(snapshot.id)) entries.set(snapshot.id, { snapshot, role });
+          else if (!snapshot.exists()) onPartial?.();
+        } catch {
+          onPartial?.();
+        }
       });
     }
     const records = await mapWithConcurrency(
@@ -1101,10 +1132,8 @@ export class FirebaseGalleryRepository implements GalleryRepository {
 
   async listMembers(id: string): Promise<GalleryMember[]> {
     const owner = await this.ownedGallery(id);
-    const snapshot = await getDocs(
-      query(collection(firebaseDb, "galleries", id, "members"), limit(50)),
-    );
-    const active: GalleryMember[] = snapshot.docs.flatMap((item) => {
+    const snapshot = await accountDocuments(collection(firebaseDb, "galleries", id, "members"));
+    const active: GalleryMember[] = snapshot.flatMap((item) => {
         const data = item.data();
         const role = data.role;
         if (role !== "editor" && role !== "viewer") return [];
@@ -1119,12 +1148,11 @@ export class FirebaseGalleryRepository implements GalleryRepository {
               : new Date(0).toISOString(),
         } satisfies GalleryMember];
       }).sort((a, b) => a.email.localeCompare(b.email));
-    const pendingSnapshot = await getDocs(query(
+    const pendingSnapshot = await accountDocuments(query(
       collection(firebaseDb, "galleryInvites"),
       where("ownerId", "==", owner.uid),
-      limit(50),
     ));
-    const pending = pendingSnapshot.docs.flatMap((item) => {
+    const pending = pendingSnapshot.flatMap((item) => {
       const data = item.data();
       if (data.galleryId !== id || data.status !== "pending" || (data.role !== "editor" && data.role !== "viewer") || typeof data.email !== "string") return [];
       return [{
@@ -1143,12 +1171,11 @@ export class FirebaseGalleryRepository implements GalleryRepository {
   async listInvites(): Promise<GalleryInvite[]> {
     const user = await this.authenticatedUser();
     if (user.isAnonymous || !user.emailVerified || !user.email) return [];
-    const snapshot = await getDocs(query(
+    const snapshot = await accountDocuments(query(
       collection(firebaseDb, "galleryInvites"),
       where("email", "==", user.email.toLowerCase()),
-      limit(30),
     ));
-    return snapshot.docs.flatMap((item) => {
+    return snapshot.flatMap((item) => {
       const data = item.data();
       const expiresAt = data.expiresAt instanceof Timestamp ? data.expiresAt.toDate() : new Date(0);
       if (data.status !== "pending" || expiresAt.getTime() <= Date.now() || typeof data.galleryId !== "string" || typeof data.galleryTitle !== "string" || (data.role !== "viewer" && data.role !== "editor")) return [];
@@ -1196,12 +1223,15 @@ export class FirebaseGalleryRepository implements GalleryRepository {
     id: string,
     action: "archive" | "restore" | "renew" | "trash" | "visibility",
     visibility?: "public" | "unlisted" | "private",
+    guard?: GallerySettingGuard,
   ): Promise<void> {
     await this.authenticatedUser();
     await httpsCallable(firebaseFunctions, "manageAuraGalleryLifecycle")({
       galleryId: id,
       action,
       ...(visibility ? { visibility } : {}),
+      ...(guard?.expectedRevision !== undefined ? { expectedRevision: guard.expectedRevision } : {}),
+      ...(guard?.expectedVisibility ? { expectedVisibility: guard.expectedVisibility } : {}),
     });
   }
 
@@ -1213,6 +1243,9 @@ export class FirebaseGalleryRepository implements GalleryRepository {
     await httpsCallable(firebaseFunctions, "manageAuraGalleryLifecycle")({
       galleryId: id,
       action: "distribution",
+      ...(distribution.field ? { field: distribution.field } : {}),
+      ...(distribution.expectedRevision !== undefined ? { expectedRevision: distribution.expectedRevision } : {}),
+      ...(distribution.expectedVisibility ? { expectedVisibility: distribution.expectedVisibility } : {}),
       exploreListed: distribution.exploreListed,
       creatorProfileListed: distribution.creatorProfileListed,
     });

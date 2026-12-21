@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSavedSpaces } from "./savedSpaces";
+import type { AccountSession } from "../../services/accountTypes";
+import { isPublicSpaceIndexEligible } from "../../services/discoverEligibility";
 import { Logo } from "../../components/Logo";
 import {
   creatorImageUrl,
@@ -84,30 +87,66 @@ function LoadingCards({ label }: { label: string }) {
   );
 }
 
-export default function CreatorDirectoryPage({ embedded = false }: { embedded?: boolean }) {
-  const [state, setState] = useState<DirectoryState>(INITIAL_STATE);
-  const [query, setQuery] = useState("");
-  const searchInput = useRef<HTMLInputElement>(null);
-  const [attempt, setAttempt] = useState(0);
+function SavedSpaceRow({ id, onRemove }: { id: string; onRemove: () => void }) {
+  const [title, setTitle] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    void galleryRepository.findManifest(id).then((space) => {
+      if (active) setTitle(space && isPublicSpaceIndexEligible(space) ? space.title : null);
+    }).catch(() => { if (active) setTitle(null); });
+    return () => { active = false; };
+  }, [id]);
+  return <li>
+    {title ? <a href={spaceCanonicalUrl(id, location.href)}>{title} ↗</a>
+      : <span>{title === null ? "Space unavailable" : "Checking access…"}</span>}
+    <button type="button" onClick={onRemove} aria-label={`Remove ${title || "saved Space"} from this device`}>Remove</button>
+  </li>;
+}
 
-  const load = useCallback(() => {
+export default function CreatorDirectoryPage({ embedded = false, hubSession }: { embedded?: boolean; hubSession?: AccountSession | null }) {
+  const viewer = hubSession && !hubSession.isAnonymous ? hubSession.uid : "";
+  const saved = useSavedSpaces(viewer);
+  const [expandedFor, setExpandedFor] = useState("");
+  const [visibleLinks, setVisibleLinks] = useState(8);
+  const [state, setState] = useState<DirectoryState>(INITIAL_STATE);
+  const [savedVisit] = useState(() => window.history.state?.creatorDirectory as
+    { query?: string; target?: string; scrollY?: number } | undefined);
+  const [query, setQuery] = useState(() => savedVisit?.query ?? "");
+  const restored = useRef(false);
+  const remember = (target: string) => {
+    window.history.replaceState({
+      ...window.history.state,
+      creatorDirectory: { query, target, scrollY: window.scrollY },
+    }, "");
+  };
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [creatorAttempt, setCreatorAttempt] = useState(0);
+  const [spaceAttempt, setSpaceAttempt] = useState(0);
+
+  useEffect(() => {
     const controller = new AbortController();
 
     void loadPublicCreatorDirectory(controller.signal)
       .then((payload) => {
+        if (controller.signal.aborted) return;
         setState((current) => ({
           ...current,
           creators: { status: "ready", data: payload.creators },
         }));
       })
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
         setState((current) => ({
           ...current,
           creators: { status: "error", data: [] },
         }));
       });
 
+    return () => controller.abort();
+  }, [creatorAttempt]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     void galleryRepository.discover()
       .then((spaces) => {
         if (controller.signal.aborted) return;
@@ -125,13 +164,15 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
       });
 
     return () => controller.abort();
-  }, []);
-
-  useEffect(() => load(), [attempt, load]);
+  }, [spaceAttempt]);
 
   const retry = () => {
-    setState(INITIAL_STATE);
-    setAttempt((value) => value + 1);
+    if (state.creators.status === "error") setCreatorAttempt((value) => value + 1);
+    if (state.spaces.status === "error") setSpaceAttempt((value) => value + 1);
+    setState((current) => ({
+      creators: current.creators.status === "error" ? INITIAL_STATE.creators : current.creators,
+      spaces: current.spaces.status === "error" ? INITIAL_STATE.spaces : current.spaces,
+    }));
   };
 
   const clearSearch = () => {
@@ -152,6 +193,23 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
   const noResults = allReady && isSearching && !results.creators.length && !results.spaces.length;
   const resultCount = results.creators.length + results.spaces.length;
   const Root = embedded ? "section" : "main";
+  useEffect(() => {
+    if (!allSettled || !savedVisit?.target || restored.current) return;
+    const frame = requestAnimationFrame(() => {
+      restored.current = true;
+      if (document.activeElement !== document.body && document.activeElement !== null) return;
+      const link = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-directory-target]"))
+        .find((item) => item.dataset.directoryTarget === savedVisit.target);
+      if (link) {
+        window.scrollTo(0, savedVisit.scrollY ?? 0);
+        link.focus({ preventScroll: true });
+        link.scrollIntoView({ block: "nearest", behavior: "instant" });
+      } else {
+        searchInput.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [allSettled, savedVisit]);
 
   return (
     <Root className={`creator-directory${embedded ? " creator-directory--embedded" : ""}`}>
@@ -170,18 +228,18 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
       <section className="creator-directory__hero" aria-labelledby="creator-directory-title">
         <div>
           <p className="eyebrow"><i aria-hidden="true" /> Public community</p>
-          <h1 id="creator-directory-title">Follow the work.</h1>
-          <p>Meet the people behind LIEUVA Spaces. Explore public practices, published rooms and the ideas taking shape between them.</p>
+          <h1 id="creator-directory-title">Discover</h1>
+          <p>Find an artist, a material or a work in this selection of public Spaces.</p>
         </div>
         <dl aria-label="Public directory overview">
-          <div><dt>Live Creators</dt><dd>{state.creators.status === "ready" ? state.creators.data.length : "—"}</dd></div>
-          <div><dt>Live Spaces</dt><dd>{state.spaces.status === "ready" ? state.spaces.data.length : "—"}</dd></div>
+          <div><dt>Creators</dt><dd>{state.creators.status === "ready" ? state.creators.data.length : "—"}</dd></div>
+          <div><dt>Selected Spaces</dt><dd>{state.spaces.status === "ready" ? state.spaces.data.length : "—"}</dd></div>
           <div><dt>Access</dt><dd>Public</dd></div>
         </dl>
       </section>
 
       <section className="creator-directory__search" aria-label="Search the public community">
-        <label htmlFor="creator-directory-query">Search creators and Spaces</label>
+        <label htmlFor="creator-directory-query">Search this selection</label>
         <div>
           <input
             id="creator-directory-query"
@@ -189,7 +247,7 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Name, Space, @handle"
+            placeholder="Name, work or material"
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -209,6 +267,20 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
         </p>
       </section>
 
+      {viewer && <section className="creator-directory__saved" aria-label="Saved Spaces">
+        <button type="button" aria-expanded={expandedFor === viewer} onClick={() => setExpandedFor(expandedFor === viewer ? "" : viewer)}>
+          Saved on this device · {saved.ids.length} {expandedFor === viewer ? "−" : "+"}
+        </button>
+        {saved.error && <p role="alert">{saved.error}</p>}
+        {expandedFor === viewer && <>
+          <p>Only links are kept in this browser. We check each Space again when you open this list.</p>
+          {saved.ids.length ? <ul>
+            {saved.ids.slice(0, visibleLinks).map((id) => <SavedSpaceRow key={`${viewer}/${id}`} id={id} onRemove={() => saved.change(id, false)} />)}
+          </ul> : <p>Use Save on a Space or an artist’s portfolio to revisit it here.</p>}
+          {saved.ids.length > visibleLinks && <button type="button" onClick={() => setVisibleLinks((value) => value + 8)}>Show more saved Spaces</button>}
+        </>}
+      </section>}
+
       <div id="creator-directory-results">
         {allFailed ? (
           <section className="creator-directory__fatal" role="alert">
@@ -221,15 +293,15 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
           <section className="creator-directory__empty" role="status">
             <p className="eyebrow">No public match</p>
             <h2>Try a broader search.</h2>
-            <p>Search by Creator name, handle, practice or Space title.</p>
+            <p>No match in this selection. Try a name, @handle, material or Space title.</p>
             <button type="button" onClick={clearSearch}>Show the full directory</button>
           </section>
         ) : (
           <>
             <section className="creator-directory__section creator-directory__section--creators" aria-labelledby="public-creators-title">
               <header>
-                <div><p className="eyebrow">Published profiles</p><h2 id="public-creators-title">Live Creators.</h2></div>
-                <p>Only profiles returned by the public community directory. Editorial examples are excluded from this count.</p>
+                <div><p className="eyebrow">Published profiles</p><h2 id="public-creators-title">Creators</h2></div>
+                <p>Visit a portfolio or follow an artist in the Hub.</p>
                 <span>{state.creators.status === "ready" ? String(results.creators.length).padStart(2, "0") : "—"}</span>
               </header>
 
@@ -246,6 +318,9 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
                     <a
                       className="creator-directory-card"
                       href={creatorCanonicalUrl(creator.handle, window.location.href)}
+                      data-directory-target={creator.handle}
+                      onPointerDown={() => remember(creator.handle)}
+                      onFocus={() => remember(creator.handle)}
                       key={creator.handle}
                     >
                       <span className="creator-directory-card__number">{String(index + 1).padStart(2, "0")}</span>
@@ -269,8 +344,8 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
 
             <section className="creator-directory__section creator-directory__section--spaces" aria-labelledby="public-spaces-title">
               <header>
-                <div><p className="eyebrow">Published in the browser</p><h2 id="public-spaces-title">Live Spaces.</h2></div>
-                <p>Enter public rooms directly. Every card links to the current published Space.</p>
+                <div><p className="eyebrow">Published in the browser</p><h2 id="public-spaces-title">Selected Spaces</h2></div>
+                <p>Visit the latest public version of each exhibition.</p>
                 <span>{state.spaces.status === "ready" ? String(results.spaces.length).padStart(2, "0") : "—"}</span>
               </header>
 
@@ -284,10 +359,13 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
               {state.spaces.status === "ready" && (results.spaces.length ? (
                 <div className="creator-directory__space-grid">
                   {results.spaces.map((space, index) => (
+                    <article key={space.id}>
                     <a
                       className="creator-directory-space"
                       href={spaceCanonicalUrl(space.id, location.href)}
-                      key={space.id}
+                      data-directory-target={`space/${space.id}`}
+                      onPointerDown={() => remember(`space/${space.id}`)}
+                      onFocus={() => remember(`space/${space.id}`)}
                     >
                       <span className="creator-directory-space__visual"><SpaceCover space={space} /><small>Live Space</small></span>
                       <span className="creator-directory-space__copy">
@@ -297,6 +375,13 @@ export default function CreatorDirectoryPage({ embedded = false }: { embedded?: 
                       </span>
                       <i aria-hidden="true">{String(index + 1).padStart(2, "0")}</i>
                     </a>
+                    {viewer && <button type="button" className="creator-directory__bookmark"
+                      aria-label={`Save ${space.title} on this device`}
+                      aria-pressed={saved.ids.includes(space.id)}
+                      onClick={() => saved.change(space.id, !saved.ids.includes(space.id))}>
+                      {saved.ids.includes(space.id) ? "Saved on this device" : "Save"}
+                    </button>}
+                    </article>
                   ))}
                 </div>
               ) : (

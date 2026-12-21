@@ -18,6 +18,17 @@ describe("public Space and Creator search", () => {
     expect(searchPublicDirectory(spaces, creators, "studio-north").creators.map(({ handle }) => handle)).toEqual(["studio-north"]);
   });
 
+  it("matches visible works and materials without revealing hidden works", () => {
+    const collection = [{ ...spaces[0], artworks: [
+      { title: "Lichtfall", medium: "Textile" },
+      { title: "Secret piece", medium: "Marble", hidden: true },
+    ] }] as GalleryRecord[];
+    for (const q of ["lichtfall", "textile"])
+      expect(searchPublicDirectory(collection, creators, q).spaces).toEqual(collection);
+    for (const q of ["secret", "marble"])
+      expect(searchPublicDirectory(collection, creators, q).spaces).toEqual([]);
+  });
+
   it("finds a typed @handle by prefix or full name without matching other profiles' mentions", () => {
     const profiles = [...creators, { ...creators[1], handle: "other", bio: "With @studio-north" }];
     for (const query of ["@stu", "  @STUDIO-NORTH  "]) {

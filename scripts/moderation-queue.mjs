@@ -6,12 +6,12 @@ import {
   formatModerationCase,
   parseFlags,
   runtimeOperatorClient,
-  validatedDocumentId,
+  moderationContentTarget,
 } from "./lib/firebase-operator-tools.mjs";
 
 const HELP = `Read a bounded page of the LIEUVA moderation case queue.
 
-Read-only. Reporter identity is never returned. Target post text is omitted
+Read-only. Reporter identity is never returned. Target content is omitted
 unless --include-content is explicit.
 
 Environment:
@@ -27,7 +27,7 @@ Options:
   --status new|received|triaged|investigating|actioned|closed
   --limit 1..100
   --cursor opaque cursor returned by the previous page
-  --include-content deliberately fetch target post text
+  --include-content deliberately fetch reported post or comment text
   --help
 `;
 
@@ -63,13 +63,16 @@ const records = await Promise.all(cases.map(async (rawCase) => {
   let targetPost;
   if (includeContent) {
     const data = decodeFirestoreDocument(rawCase).data;
-    if (data.targetKind === "creator-post") {
-      const creatorId = validatedDocumentId(data.target?.creatorId, "target Creator ID");
-      const postId = validatedDocumentId(data.target?.postId, "post ID");
-      targetPost = await client.getDocument(
-        `creatorAccounts/${creatorId}/posts/${postId}`,
-        { allowMissing: true },
-      );
+    if (data.targetKind === "creator-post" || data.targetKind === "creator-comment") {
+      const content = moderationContentTarget({
+        ...data.target,
+        targetKind: data.targetKind,
+        targetCreatorId: data.target?.creatorId,
+      });
+      targetPost = await client.getDocument(content.path, { allowMissing: true });
+      if (targetPost && data.targetKind === "creator-comment"
+        && decodeFirestoreDocument(targetPost).data.authorCreatorId !== content.target.creatorId)
+        throw new Error("Comment author no longer matches the case.");
     }
   }
   return formatModerationCase(rawCase, { includeContent, targetPost });

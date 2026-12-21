@@ -402,6 +402,20 @@ and search indexing while preserving their direct public URL for review. The
 legacy Creator-profile
 `discoverEligible` field is ignored and is no longer written or queried.
 
+When an existing private profile has a stored portrait or cover, the owner
+must review those images before activating the profile. The profile read
+exposes the Firestore document version as an opaque ISO timestamp in
+`profile.updatedAt`. The save must include matching `publicMediaConsent`
+fields `image`, `cover` and `updatedAt`. A changed revision or an active
+media upload aborts activation and requires a fresh preview.
+
+Space placement is separate from profile activation. Lifecycle updates may
+assert `expectedRevision` and `expectedVisibility`. Distribution updates on
+active public Spaces can scope the change to one `field`, either
+`exploreListed` or `creatorProfileListed`. A visibility transition clears
+both placement preferences. Revision permits pin the audience and placements
+so a concurrent change requires renewed review before publication.
+
 Creator external URLs are self-service UGC. Public links use `ugc nofollow`, and
 the server does not emit them as Schema.org `sameAs` until a future server-owned
 identity-verification contract exists.
@@ -409,6 +423,29 @@ identity-verification contract exists.
 The `discoverEligible` workflow documented above remains a **Space discovery
 and moderation** control only. Post reports and operator moderation also remain
 active; neither is a prerequisite for publishing a Creator profile.
+
+### Hub Space shares and work questions
+
+`createLieuvaCreatorPost` accepts a free note or a note with a `space` object
+containing `id`, `revision` and an optional `artworkId`. The write transaction
+checks the public Creator profile, owner, active public non-guest Space,
+publication time, expiry, exact revision and visible work. It stores only the
+reference alongside the note. Sharing does not change access or placement.
+
+The owner and authenticated followers can read an explicit share in the Hub.
+On the public profile an attachment also requires a reviewed, index-eligible
+Space and enabled profile placement. Each read resolves the current manifest.
+A missing work, changed revision or restricted Space hides the entire attached
+note. A private profile removes its posts from both projections. Post covers
+require the exact revision and use no-store responses. Notifications omit
+stored message previews and use the current actor profile. The Hub can request
+an older discussion through `getMyLieuvaCreatorHome` with `postId` and optional
+`postHandle` within the same access boundary.
+
+Keep the attachment-aware Functions in place when rolling back Hosting once
+the first Space post is stored. Older post readers could return the note text
+without rechecking the attached Space. No new callable or client-side
+Firestore permission is required.
 
 ## 5. Apply CORS once
 

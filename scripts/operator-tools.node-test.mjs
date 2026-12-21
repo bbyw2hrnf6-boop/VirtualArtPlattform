@@ -11,6 +11,7 @@ import {
   encodeFirestoreFields,
   formatModerationCase,
   formatPublicContent,
+  moderationContentTarget,
   parseFlags,
   reportModerationCaseId,
 } from "./lib/firebase-operator-tools.mjs";
@@ -300,6 +301,37 @@ test("remove-post plan is bounded, atomic, and contains no post body", () => {
   assert.deepEqual(plan.writes[0].currentDocument, { updateTime: post.updateTime });
   assert.equal(plan.writes[0].update.fields.moderationUpdatedAt.timestampValue, timestamp);
   assert.deepEqual(plan.writes.at(-1).currentDocument, { exists: false });
+});
+
+test("comment decisions resolve only the reported author and comment", () => {
+  const fields = {
+    targetKind: "creator-comment", targetCreatorId: "sam", postCreatorId: "mara",
+    postId: "post789", commentId: "reply01", caseId, status: "open",
+  };
+  const { path, target } = moderationContentTarget(fields);
+  assert.equal(path, "creatorAccounts/mara/posts/post789/comments/reply01");
+  assert.throws(() => moderationContentTarget({ ...fields, targetKind: undefined }), /Unrecognized/);
+  const input = {
+    projectId, caseId, action: "remove-comment", operatorId: "operator.one",
+    decisionCode: "spam", occurredAt: timestamp, eventId: "event123",
+    rawCase: raw(`moderationCases/${caseId}`, {
+      targetKind: fields.targetKind, target, version: 1, status: "received",
+    }),
+    rawReport: raw(`creatorReports/${reportId}`, fields),
+    rawTarget: raw(path, { body: "Private evidence", authorCreatorId: "sam" }),
+    expectedCaseVersion: 1, expectedReportStatus: "open",
+  };
+  const plan = buildModerationActionPlan(input);
+  assert.equal(plan.writes[0].update.name, documentName(projectId, path));
+  assert.equal(plan.writes[0].update.fields.moderationStatus.stringValue, "removed");
+  assert.equal(JSON.stringify(plan).includes("Private evidence"), false);
+  assert.throws(() => buildModerationActionPlan({ ...input, action: "remove-post" }), /report target/);
+  assert.throws(() => buildModerationActionPlan({ ...input, rawTarget: raw(path, { authorCreatorId: "mara" }) }), /author/);
+  assert.throws(() => buildModerationActionPlan({ ...input, rawTarget: raw("creatorAccounts/mara/posts/post789", {}) }), /path/);
+  assert.equal(buildModerationActionPlan({ ...input, action: "close-report" }).writes.length, 3);
+  assert.equal(buildModerationActionPlan({ ...input,
+    action: "restore-comment", rawTarget: raw(path, { authorCreatorId: "sam", moderationStatus: "removed" }),
+  }).writes[0].update.fields.moderationStatus.stringValue, "published");
 });
 
 test("report action refuses status races", () => {

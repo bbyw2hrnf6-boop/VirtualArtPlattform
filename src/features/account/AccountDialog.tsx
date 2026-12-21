@@ -1,33 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { AccountSession } from "../../services/accountTypes";
-import { galleryRepository, type GalleryRecord } from "../../services/galleryRepository";
-import { galleryShareUrl } from "../../services/galleryShareUrl";
-import { isDiscoverEligible, isPublicSpaceIndexEligible } from "../../services/discoverEligibility";
 import { hashApplicationUrl } from "../../services/spaceRoutes";
-import { visibilityLabel } from "../../services/galleryAccess";
-import type { GalleryInvite } from "../../services/galleryAccess";
-import {
-  createGalleryProjectId,
-  listGalleryDrafts,
-  loadGalleryDraft,
-  publishedGalleryProjectId,
-  saveGalleryDraft,
-  type StoredGalleryDraft,
-} from "../../services/draftStorage";
 import { useDialogFocus } from "../../hooks/useDialogFocus";
-import { GalleryAccessManager } from "./GalleryAccessManager";
-import { firebaseActionErrorMessage } from "../../services/firebaseActionError";
-import {
-  galleryDraftSignature,
-  publishedProjectState,
-} from "./projectWorkspace";
 import {
   accountSectionFromUrl,
   accountSectionTitle,
   accountSectionUrl,
-  accountSignInMethods,
-  isPublicProfileSpace,
-  publicPlacementNote,
   type AccountSection,
 } from "./accountPresentation";
 import "./accountDialog.css";
@@ -38,565 +16,10 @@ const CreatorProfileSettings = lazy(() => import("./CreatorProfileSettings").the
   default: module.CreatorProfileSettings,
 })));
 
-export type AccountRoomFilter = "all" | "live" | "explore" | "hub" | "shared";
+const AccountRooms = lazy(() => import("./AccountRooms"));
+export type { AccountRoomFilter } from "./AccountRooms";
 
-function AccountRooms({ session }: { session: AccountSession }) {
-  const [currentTime, setCurrentTime] = useState(() => Date.now());
-  const [rooms, setRooms] = useState<GalleryRecord[]>([]);
-  const [drafts, setDrafts] = useState<StoredGalleryDraft[]>([]);
-  const [linkedDrafts, setLinkedDrafts] = useState<StoredGalleryDraft[]>([]);
-  const [invites, setInvites] = useState<GalleryInvite[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [lifecycleBusyId, setLifecycleBusyId] = useState<string>();
-  const [editingId, setEditingId] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [accessRoom, setAccessRoom] = useState<GalleryRecord>();
-  const [manageRoomId, setManageRoomId] = useState<string>();
-  const [roomFilter, setRoomFilter] = useState<AccountRoomFilter>("all");
-  const [editConflict, setEditConflict] = useState<{
-    room: GalleryRecord;
-    editable: Awaited<ReturnType<typeof galleryRepository.editableDraft>>;
-    stored: StoredGalleryDraft;
-  }>();
-  const loadRooms = useCallback(async () => {
-    setStatus("loading");
-    setError(undefined);
-    try {
-      const [next, pending, localDrafts] = await Promise.all([
-        galleryRepository.mine(),
-        galleryRepository.listInvites(),
-        listGalleryDrafts(),
-      ]);
-      setRooms(next);
-      setInvites(pending);
-      setDrafts(localDrafts.filter((draft) => !draft.publication));
-      setLinkedDrafts(localDrafts.filter((draft) => Boolean(draft.publication)));
-      setStatus("ready");
-    } catch (caught) {
-      console.error("Account Spaces unavailable", caught);
-      setStatus("error");
-    }
-  }, []);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => void loadRooms());
-    return () => cancelAnimationFrame(frame);
-  }, [loadRooms, session.uid]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const editRoom = async (room: GalleryRecord) => {
-    setEditingId(room.id);
-    setError(undefined);
-    try {
-      const editable = await galleryRepository.editableDraft(room.id);
-      const projectId = publishedGalleryProjectId(room.id);
-      const stored = await loadGalleryDraft(projectId);
-      const workspace = publishedProjectState(room, stored ?? undefined);
-      if (stored && workspace.state === "conflict") {
-        setEditConflict({ room, editable, stored });
-        return;
-      }
-      if (!stored || stored.publication?.revision !== editable.target.revision) {
-        await saveGalleryDraft(
-          projectId,
-          editable.draft,
-          (stored?.revision ?? 0) + 1,
-          editable.target,
-          galleryDraftSignature(editable.draft),
-        );
-      } else if (stored.publication.role !== editable.target.role) {
-        await saveGalleryDraft(
-          projectId,
-          stored.draft,
-          stored.revision + 1,
-          editable.target,
-        );
-      }
-      window.location.assign(
-        hashApplicationUrl(`/create/${editable.draft.templateId}/${projectId}`, window.location.href),
-      );
-    } catch (caught) {
-      console.error("Published Space could not be opened for editing", caught);
-      setError(firebaseActionErrorMessage(
-        caught,
-        "This Space could not be opened for editing. Check your access and retry.",
-      ));
-    } finally {
-      setEditingId(undefined);
-    }
-  };
-  const resolveEditConflict = async (choice: "local" | "live") => {
-    if (!editConflict) return;
-    setEditingId(editConflict.room.id);
-    setError(undefined);
-    try {
-      const { stored, editable } = editConflict;
-      await saveGalleryDraft(
-        createGalleryProjectId(stored.templateId),
-        stored.draft,
-        1,
-      );
-      const selectedDraft = choice === "local" ? stored.draft : editable.draft;
-      await saveGalleryDraft(
-        publishedGalleryProjectId(editConflict.room.id),
-        selectedDraft,
-        stored.revision + 1,
-        editable.target,
-        galleryDraftSignature(editable.draft),
-      );
-      setEditConflict(undefined);
-      window.location.assign(
-        hashApplicationUrl(
-          `/create/${selectedDraft.templateId}/${publishedGalleryProjectId(editConflict.room.id)}`,
-          window.location.href,
-        ),
-      );
-    } catch (caught) {
-      setError(firebaseActionErrorMessage(caught, "The edit conflict could not be resolved."));
-    } finally {
-      setEditingId(undefined);
-    }
-  };
-  const updateRoom = async (
-    room: GalleryRecord,
-    action: "archive" | "restore" | "renew" | "trash" | "visibility",
-    visibility?: GalleryRecord["visibility"],
-  ) => {
-    if (action === "trash" && !window.confirm(`Move “${room.title}” to Trash? You can restore it for seven days.`)) return;
-    setLifecycleBusyId(room.id);
-    setError(undefined);
-    try {
-      await galleryRepository.updateLifecycle(room.id, action, visibility);
-      await loadRooms();
-    } catch (caught) {
-      console.error("Space lifecycle update failed", caught);
-      setError(firebaseActionErrorMessage(
-        caught,
-        "The Space setting could not be saved.",
-      ));
-    } finally {
-      setLifecycleBusyId(undefined);
-    }
-  };
-  const updateRoomDistribution = async (
-    room: GalleryRecord,
-    field: "exploreListed" | "creatorProfileListed",
-    value: boolean,
-  ) => {
-    setLifecycleBusyId(room.id);
-    setError(undefined);
-    try {
-      await galleryRepository.updateDistribution(room.id, {
-        exploreListed: field === "exploreListed" ? value : room.exploreListed,
-        creatorProfileListed: field === "creatorProfileListed" ? value : room.creatorProfileListed,
-      });
-      // Re-read the server-owned review gate as well as both placement fields;
-      // a concurrent content revision may have revoked approval.
-      await loadRooms();
-    } catch (caught) {
-      console.error("Space placement update failed", caught);
-      setError(firebaseActionErrorMessage(
-        caught,
-        "The Space placement could not be saved.",
-      ));
-    } finally {
-      setLifecycleBusyId(undefined);
-    }
-  };
-  const exportRoom = async (room: GalleryRecord) => {
-    setLifecycleBusyId(room.id);
-    setError(undefined);
-    try {
-      const editable = await galleryRepository.editableDraft(room.id);
-      const blob = new Blob([JSON.stringify({
-        format: "aura-gallery-export",
-        schemaVersion: 1,
-        exportedAt: new Date().toISOString(),
-        galleryId: room.id,
-        revision: room.revision,
-        visibility: room.visibility,
-        draft: editable.draft,
-      }, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${room.id}-r${room.revision}.aura.json`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The Space export could not be prepared.");
-    } finally {
-      setLifecycleBusyId(undefined);
-    }
-  };
-  const activeRooms = rooms.filter(
-    (room) => room.lifecycleStatus === "active" && new Date(room.expiresAt).getTime() > currentTime,
-  );
-  const exploreRooms = activeRooms.filter(
-    (room) => isDiscoverEligible(room, currentTime),
-  );
-  const hubRooms = activeRooms.filter(
-    (room) => room.creatorProfileListed
-      && isPublicProfileSpace(room, session.uid, currentTime),
-  );
-  const sharedRooms = activeRooms.filter((room) => room.ownerId !== session.uid);
-  const filteredRooms = rooms.filter((room) => {
-    if (roomFilter === "all") return true;
-    if (roomFilter === "live") return activeRooms.some((activeRoom) => activeRoom.id === room.id);
-    if (roomFilter === "explore") return exploreRooms.some((exploreRoom) => exploreRoom.id === room.id);
-    if (roomFilter === "hub") return hubRooms.some((hubRoom) => hubRoom.id === room.id);
-    return sharedRooms.some((sharedRoom) => sharedRoom.id === room.id);
-  });
-  const roomFilters: { value: AccountRoomFilter; label: string; count: number }[] = [
-    { value: "all", label: "All Spaces", count: rooms.length },
-    { value: "live", label: "Live", count: activeRooms.length },
-    { value: "explore", label: "In Explore", count: exploreRooms.length },
-    { value: "hub", label: "In Hub", count: hubRooms.length },
-    { value: "shared", label: "Shared with you", count: sharedRooms.length },
-  ];
-  return (
-    <section className="account-rooms" aria-labelledby="account-rooms-title">
-      <div className="account-rooms__heading">
-        <div>
-          <p className="eyebrow">Explorer / Your Spaces</p>
-          <h3 id="account-rooms-title">Your Spaces</h3>
-          <p>All the Spaces you are creating, sharing and exploring.</p>
-        </div>
-        <div className="account-rooms__heading-actions">
-          <a href={hashApplicationUrl("/create", window.location.href)}>+ Create a Space</a>
-          <span><b>{rooms.length}</b> Total Spaces</span>
-        </div>
-      </div>
-      <div className="account-room-stats" role="group" aria-label="Filter Spaces by status">
-        <button type="button" aria-pressed={roomFilter === "live"} onClick={() => setRoomFilter((current) => current === "live" ? "all" : "live")}>
-          <span>Live</span><strong>{activeRooms.length}</strong><small>Published and active</small><b aria-hidden="true">→</b>
-        </button>
-        <button type="button" aria-pressed={roomFilter === "explore"} onClick={() => setRoomFilter((current) => current === "explore" ? "all" : "explore")}>
-          <span>In Explore</span><strong>{exploreRooms.length}</strong><small>Main homepage</small><b aria-hidden="true">→</b>
-        </button>
-        <button type="button" aria-pressed={roomFilter === "hub"} onClick={() => setRoomFilter((current) => current === "hub" ? "all" : "hub")}>
-          <span>In Hub</span><strong>{hubRooms.length}</strong><small>Your community profile</small><b aria-hidden="true">→</b>
-        </button>
-        <button type="button" aria-pressed={roomFilter === "shared"} onClick={() => setRoomFilter((current) => current === "shared" ? "all" : "shared")}>
-          <span>Shared with you</span><strong>{sharedRooms.length}</strong><small>Collaborative access</small><b aria-hidden="true">→</b>
-        </button>
-      </div>
-      <div className="account-room-filters" role="group" aria-label="Space filters">
-        {roomFilters.map((filter) => (
-          <button
-            key={filter.value}
-            type="button"
-            aria-pressed={roomFilter === filter.value}
-            aria-controls="account-room-list"
-            onClick={() => setRoomFilter(filter.value)}
-          >
-            {filter.label}<span>{filter.count}</span>
-          </button>
-        ))}
-      </div>
-      {roomFilter === "all" && drafts.length > 0 && (
-        <section className="account-local-drafts" aria-labelledby="account-local-drafts-title">
-          <div><strong id="account-local-drafts-title">Drafts on this device</strong><span>Private browser storage · not live</span></div>
-          <ul>
-            {drafts.map((draft) => (
-              <li key={draft.projectId}>
-                <div><small>{draft.templateId.replaceAll("-", " ")} · saved {new Date(draft.savedAt).toLocaleDateString()}</small><strong>{draft.draft.title || "Untitled Space"}</strong></div>
-                <a href={hashApplicationUrl(`/create/${draft.templateId}/${draft.projectId}`, window.location.href)}>Continue draft</a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {(roomFilter === "all" || roomFilter === "shared") && invites.length > 0 && (
-        <div className="account-invites" aria-label="Pending Space invitations">
-          <strong>Invitations</strong>
-          {invites.map((invite) => (
-            <div key={invite.id}>
-              <span>{invite.galleryTitle}<small>{invite.role} · expires {new Date(invite.expiresAt).toLocaleDateString()}</small></span>
-              <button type="button" disabled={lifecycleBusyId === invite.id} onClick={() => {
-                setLifecycleBusyId(invite.id);
-                setError(undefined);
-                void galleryRepository.acceptInvite(invite.id)
-                  .then(loadRooms)
-                  .catch((caught) => setError(caught instanceof Error ? caught.message : "The invitation could not be accepted."))
-                  .finally(() => setLifecycleBusyId(undefined));
-              }}>{lifecycleBusyId === invite.id ? "…" : "Accept"}</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {editConflict && (
-        <section className="account-edit-conflict" role="alertdialog" aria-labelledby="edit-conflict-title">
-          <p className="eyebrow">Newer live revision found</p>
-          <h4 id="edit-conflict-title">Choose what opens in Studio.</h4>
-          <p>Your browser has local work based on revision {editConflict.stored.publication?.revision}; the live Space is revision {editConflict.editable.target.revision}. A recovery copy is kept either way.</p>
-          <div>
-            <button type="button" onClick={() => void resolveEditConflict("local")}>Keep local work</button>
-            <button type="button" onClick={() => void resolveEditConflict("live")}>Open latest live</button>
-            <button type="button" onClick={() => setEditConflict(undefined)}>Cancel</button>
-          </div>
-        </section>
-      )}
-      {status === "loading" ? (
-        <p>Loading Spaces…</p>
-      ) : status === "error" ? (
-        <div className="account-rooms__empty">
-          <p>Spaces could not be loaded. Your publications remain stored.</p>
-          <button type="button" onClick={() => void loadRooms()}>Retry</button>
-        </div>
-      ) : filteredRooms.length ? (
-        <ul id="account-room-list" aria-label={`${roomFilters.find((filter) => filter.value === roomFilter)?.label ?? "All Spaces"} (${filteredRooms.length})`}>
-          {filteredRooms.map((room) => {
-            const role = room.effectiveRole ?? (room.ownerId === session.uid ? "owner" : "viewer");
-            const expired = new Date(room.expiresAt).getTime() <= currentTime;
-            const available = room.lifecycleStatus === "active" && !expired;
-            const publicIndexEligible = isPublicSpaceIndexEligible(room, currentTime);
-            const workspace = publishedProjectState(
-              room,
-              linkedDrafts.find((draft) => draft.publication?.id === room.id),
-            );
-            return <li key={room.id} data-role={role}>
-              {available ? <a href={galleryShareUrl(room.id, window.location.href)}>
-                <span className="account-room-cover">{room.coverSrc && <img src={room.coverSrc} alt="" />}</span>
-                <span className="account-room-copy">
-                  <span className="account-room-badges"><i>{visibilityLabel[room.visibility]}</i><i>{role}</i>{room.visibility === "public" && !publicIndexEligible && <i>Public listing unavailable</i>}<i data-state={workspace.state}>{workspace.label}</i></span>
-                  <strong>{room.title}</strong>
-                  <small>{workspace.detail} · Live until {new Date(room.expiresAt).toLocaleDateString()}</small>
-                </span>
-                <b aria-hidden="true">↗</b>
-              </a> : <div className="account-room-summary">
-                {room.coverSrc && <img src={room.coverSrc} alt="" />}
-                <span><strong>{room.title}</strong>{room.lifecycleStatus === "trashed" ? "Trash" : room.lifecycleStatus === "archived" ? "Archived" : "Expired"}</span>
-              </div>}
-              {available && (role === "owner" || role === "editor") && <button
-                type="button"
-                disabled={editingId === room.id}
-                aria-label={`Edit ${room.title}`}
-                title="Updates this Space under the same live link."
-                onClick={() => void editRoom(room)}
-              >{editingId === room.id ? "…" : "Edit"}</button>}
-              {role === "owner" && <button
-                type="button"
-                aria-expanded={manageRoomId === room.id}
-                aria-label={`Space settings for ${room.title}`}
-                onClick={() => setManageRoomId((current) => current === room.id ? undefined : room.id)}
-              >Settings</button>}
-              {role === "owner" && manageRoomId === room.id && (
-                <div className="account-room-manage">
-                  <div className="account-room-manage__summary">
-                    <strong>Space settings</strong>
-                    <span>Revision {room.revision} · updated {new Date(room.updatedAt).toLocaleDateString()}</span>
-                  </div>
-                  <label>Visibility
-                    <select
-                      value={room.visibility}
-                      disabled={lifecycleBusyId === room.id || room.lifecycleStatus === "trashed"}
-                      onChange={(event) => void updateRoom(room, "visibility", event.target.value as GalleryRecord["visibility"])}
-                    >
-                      <option value="public">Public</option>
-                      <option value="unlisted">Unlisted</option>
-                      <option value="private">Private</option>
-                    </select>
-                  </label>
-                  <fieldset
-                    className="account-room-placement"
-                    disabled={
-                      lifecycleBusyId === room.id
-                      || room.lifecycleStatus === "trashed"
-                      || room.visibility !== "public"
-                    }
-                  >
-                    <legend>Public placement</legend>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={room.exploreListed}
-                        onChange={(event) => void updateRoomDistribution(room, "exploreListed", event.target.checked)}
-                      />
-                      <span>Explore Spaces (Main homepage)</span>
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={room.creatorProfileListed}
-                        disabled={room.guestPublication === true}
-                        onChange={(event) => void updateRoomDistribution(room, "creatorProfileListed", event.target.checked)}
-                      />
-                      <span>Show in Creator Hub</span>
-                    </label>
-                  </fieldset>
-                  <small className="account-room-placement__note">
-                    {publicPlacementNote(room, currentTime)}
-                  </small>
-                  {available && <button type="button" onClick={() => {
-                    const shareUrl = galleryShareUrl(room.id, window.location.href);
-                    void navigator.clipboard.writeText(shareUrl).catch(() => {
-                      window.prompt("Copy this Space link", shareUrl);
-                    });
-                  }}>Copy link</button>}
-                  {available && <button type="button" onClick={() => setAccessRoom((current) => current?.id === room.id ? undefined : room)}>Access</button>}
-                  {available && <button type="button" onClick={() => void exportRoom(room)}>Export</button>}
-                  {room.retention === "account-preview" && room.lifecycleStatus !== "trashed" && <button type="button" onClick={() => void updateRoom(room, "renew")}>Renew</button>}
-                  {room.lifecycleStatus !== "trashed" && <button type="button" onClick={() => void updateRoom(room, "archive")}>{room.lifecycleStatus === "archived" ? "Unarchive" : "Archive"}</button>}
-                  {room.lifecycleStatus === "trashed"
-                    ? <button type="button" onClick={() => void updateRoom(room, "restore")}>Restore</button>
-                    : <button type="button" className="is-danger" onClick={() => void updateRoom(room, "trash")}>Move to Trash</button>}
-                  <span>{lifecycleBusyId === room.id ? "Saving…" : room.lifecycleStatus === "trashed" && room.purgeAt ? `Deletes ${new Date(room.purgeAt).toLocaleDateString()}` : "Changes keep the same public URL"}</span>
-                </div>
-              )}
-            </li>;
-          })}
-        </ul>
-      ) : rooms.length ? (
-        <div className="account-project-empty account-project-empty--filter" id="account-room-list" role="status">
-          <strong>No Spaces in this view.</strong>
-          <p>Choose another filter to see the rest of your Spaces.</p>
-          <button type="button" onClick={() => setRoomFilter("all")}>Show all Spaces</button>
-        </div>
-      ) : (
-        <div className="account-project-empty">
-          <strong>Your first Space starts as a private draft.</strong>
-          <p>Choose a template, arrange your work, preview it, then publish when it is ready.</p>
-          <a href={hashApplicationUrl("/create", window.location.href)}>Create a Space</a>
-        </div>
-      )}
-      {rooms.length > 0 && (
-        <p className="account-rooms__hint">Edit updates the same live URL. Archive hides a Space; Trash keeps a seven-day recovery window.</p>
-      )}
-      {accessRoom && (
-        <GalleryAccessManager
-          key={accessRoom.id}
-          galleryId={accessRoom.id}
-          ownerEmail={session.email}
-          initiallyOpen
-        />
-      )}
-      {error && <p className="account-rooms__error" role="alert">{error}</p>}
-    </section>
-  );
-}
-
-function AccountProfileSettings({
-  account,
-  busy,
-  onSave,
-  onResetPassword,
-  onNewsletterChange,
-  onOpenDataRights,
-}: {
-  account: AccountSession;
-  busy: boolean;
-  onSave: (input: {
-    displayName: string;
-    nickname: string;
-    avatar?: File;
-    removeAvatar?: boolean;
-  }) => void;
-  onResetPassword: () => void;
-  onNewsletterChange: (subscribed: boolean) => Promise<boolean>;
-  onOpenDataRights: () => void;
-}) {
-  const [displayName, setDisplayName] = useState(account.displayName ?? "");
-  const [nickname, setNickname] = useState(account.nickname ?? "");
-  const [avatar, setAvatar] = useState<File>();
-  const [removeAvatar, setRemoveAvatar] = useState(false);
-  const [newsletterSubscribed, setNewsletterSubscribed] = useState(
-    Boolean(account.newsletterSubscribed),
-  );
-  const [newsletterBusy, setNewsletterBusy] = useState(false);
-  const signInMethods = accountSignInMethods(account.providers);
-  return (
-    <form className="account-profile account-security" onSubmit={(event) => {
-      event.preventDefault();
-      onSave({
-        displayName,
-        nickname,
-        ...(avatar ? { avatar } : {}),
-        removeAvatar,
-      });
-    }}>
-      <div className="account-security__layout">
-        <div className="account-security__main">
-          <section className="account-security__section" aria-labelledby="account-identity-title">
-            <header><h3 id="account-identity-title">Profile</h3><span>Visible to collaborators</span></header>
-            <div className="account-security__identity">
-              <div className="account-profile__avatar">
-                <div className="account-avatar account-avatar--large" aria-hidden="true">
-                  {account.avatarSrc && !removeAvatar
-                    ? <img src={account.avatarSrc} alt="" />
-                    : <span>{(nickname || displayName || account.email || "A").slice(0, 1).toUpperCase()}</span>}
-                </div>
-                <div>
-                  <strong>{displayName || account.email}</strong>
-                  {nickname && <small>@{nickname}</small>}
-                  <i className={account.emailVerified ? "is-verified" : ""}>{account.emailVerified ? "✓ Verified account" : "Verification required"}</i>
-                </div>
-                <label className="account-profile__upload">Change image
-                  <input type="file" accept="image/avif,image/jpeg,image/png,image/webp" onChange={(event) => {
-                    const next = event.target.files?.[0];
-                    setAvatar(next);
-                    if (next) setRemoveAvatar(false);
-                  }} />
-                </label>
-              </div>
-              {avatar && <small>{avatar.name}</small>}
-              {(account.avatarSrc || avatar) && <button type="button" className="account-profile__remove" onClick={() => { setAvatar(undefined); setRemoveAvatar(true); }}>Remove image</button>}
-              <div className="account-security__fields">
-                <label>Full name<input maxLength={60} required autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
-                <label>Nickname<input maxLength={32} autoComplete="nickname" placeholder="creator-name" value={nickname} onChange={(event) => setNickname(event.target.value)} /><small>Letters, numbers, dots, dashes, or underscores.</small></label>
-              </div>
-              <button className="account-primary" disabled={busy}>{busy ? "Saving…" : "Save account profile"}</button>
-            </div>
-          </section>
-          <section className="account-security__section" aria-labelledby="account-login-title">
-            <header><h3 id="account-login-title">Email &amp; login</h3></header>
-            <dl className="account-security__rows">
-              <div><dt>Email address</dt><dd>{account.email || "No email available"}</dd><span>{account.emailVerified ? "Verified" : "Needs verification"}</span></div>
-              <div><dt>Sign-in method</dt><dd>{signInMethods.join(", ") || "Current Firebase account"}</dd><span>Connected</span></div>
-            </dl>
-            {account.email && <button type="button" className="account-outline-button" disabled={busy} onClick={onResetPassword}>Send password reset email</button>}
-          </section>
-          <section className="account-security__section" aria-labelledby="account-communication-title">
-            <header><h3 id="account-communication-title">Communication</h3></header>
-            <label className="account-newsletter-setting">
-              <input
-                type="checkbox"
-                checked={newsletterSubscribed}
-                disabled={busy || newsletterBusy}
-                onChange={(event) => {
-                  const next = event.target.checked;
-                  setNewsletterBusy(true);
-                  void onNewsletterChange(next).then((saved) => {
-                    if (saved) setNewsletterSubscribed(next);
-                  }).finally(() => setNewsletterBusy(false));
-                }}
-              />
-              <span><strong>LIEUVA Preview Letter</strong>Occasional product and roadmap notes. Unsubscribe here or from any email.</span>
-            </label>
-          </section>
-        </div>
-        <aside className="account-security__context">
-          <section>
-            <span className="account-security__icon" aria-hidden="true">◇</span>
-            <h3>Account security</h3>
-            <p>{account.emailVerified ? "Your email is verified and publishing is enabled." : "Verify your email before publishing or joining a team."}</p>
-          </section>
-          <section>
-            <h3>Current session</h3>
-            <p>You are signed in on this browser. LIEUVA does not expose a device-session manager yet.</p>
-            <dl><div><dt>Account</dt><dd>{account.email}</dd></div><div><dt>Access</dt><dd>{account.emailVerified ? "Active now" : "Limited"}</dd></div></dl>
-          </section>
-          <section>
-            <h3>Privacy controls</h3>
-            <p>Download your account record or permanently delete it from Data &amp; rights.</p>
-            <button type="button" onClick={onOpenDataRights}>Review data controls →</button>
-          </section>
-        </aside>
-      </div>
-    </form>
-  );
-}
+const AccountProfileSettings = lazy(() => import("./AccountProfileSettings"));
 
 function AccountDataRights({
   account,
@@ -785,7 +208,7 @@ export function AccountDialog({
           {presentation === "page" && account && (
             <aside className="account-local-nav" aria-label="Account sections">
               <div className="account-local-nav__sections">
-                <button type="button" aria-current={section === "rooms" ? "page" : undefined} onClick={() => selectSection("rooms")}><span aria-hidden="true">01</span>Overview</button>
+                <button type="button" aria-current={section === "rooms" ? "page" : undefined} onClick={() => selectSection("rooms")}><span aria-hidden="true">01</span>My Spaces</button>
                 <button type="button" aria-current={section === "creator" ? "page" : undefined} onClick={() => selectSection("creator")}><span aria-hidden="true">02</span>Public profile</button>
                 <button type="button" aria-current={section === "account" ? "page" : undefined} onClick={() => selectSection("account")}><span aria-hidden="true">03</span>Account &amp; security</button>
                 <button type="button" aria-current={section === "data" ? "page" : undefined} onClick={() => selectSection("data")}><span aria-hidden="true">04</span>Data &amp; rights</button>
@@ -815,7 +238,7 @@ export function AccountDialog({
             ) : (
               <><p className="eyebrow">LIEUVA account</p><h2 id="account-dialog-title">Your work.<br /><em>One place.</em></h2></>
             )}
-            {(presentation !== "page" || section === "rooms") && <div className="account-overview-card">
+            {(presentation !== "page" || section === "account" || !account.emailVerified) && <div className="account-overview-card">
               <div className="account-identity">
                 <div className="account-avatar" aria-hidden="true">
                   {account.avatarSrc
@@ -839,7 +262,7 @@ export function AccountDialog({
               </div>
             </div>}
             {presentation !== "page" && <div className="account-tabs account-tabs--settings" role="tablist" aria-label="Account settings">
-              <button role="tab" aria-selected={section === "rooms"} onClick={() => selectSection("rooms")}>Overview</button>
+              <button role="tab" aria-selected={section === "rooms"} onClick={() => selectSection("rooms")}>My Spaces</button>
               <button role="tab" aria-selected={section === "creator"} onClick={() => selectSection("creator")}>Public profile</button>
               <button role="tab" aria-selected={section === "account"} onClick={() => selectSection("account")}>Account &amp; security</button>
               <button role="tab" aria-selected={section === "data"} onClick={() => selectSection("data")}>Data &amp; rights</button>
@@ -847,7 +270,11 @@ export function AccountDialog({
             {presentation !== "page" && <a className="account-creator-space-link" href="/creator-hub">
               Open Creator Hub <span aria-hidden="true">→</span>
             </a>}
-            {account.emailVerified && section === "rooms" && <AccountRooms session={account} />}
+            {account.emailVerified && section === "rooms" && (
+              <Suspense fallback={<p className="account-section-loading" role="status">Loading My Spaces…</p>}>
+                <AccountRooms key={account.uid} session={account} />
+              </Suspense>
+            )}
             {account.emailVerified && (section === "rooms" || section === "account") && (
               <Suspense fallback={null}><AdminEntry key={account.uid} /></Suspense>
             )}
@@ -857,49 +284,51 @@ export function AccountDialog({
               </Suspense>
             )}
             {section === "account" && (
-              <AccountProfileSettings
-                key={`${account.uid}:${account.displayName ?? ""}:${account.nickname ?? ""}:${account.avatarSrc ?? ""}`}
-                account={account}
-                busy={busy}
-                onSave={(input) => void run(async () => {
-                  const next = await service?.saveAccountProfile({
-                    ...input,
-                  });
-                  setMessage("Profile saved.");
-                  return next;
-                })}
-                onResetPassword={() => void run(async () => {
-                    await service?.requestPasswordReset(account.email!);
-                    setMessage("Password reset email sent.");
+              <Suspense fallback={<p className="account-section-loading" role="status">Loading account settings…</p>}>
+                <AccountProfileSettings
+                  key={`${account.uid}:${account.displayName ?? ""}:${account.nickname ?? ""}:${account.avatarSrc ?? ""}`}
+                  account={account}
+                  busy={busy}
+                  onSave={(input) => void run(async () => {
+                    const next = await service?.saveAccountProfile({
+                      ...input,
+                    });
+                    setMessage("Profile saved.");
+                    return next;
                   })}
-                onNewsletterChange={async (subscribed) => {
-                  if (!service || busy) return false;
-                  setBusy(true);
-                  setError(undefined);
-                  setMessage(undefined);
-                  try {
-                    const result = await service.setNewsletterPreference(
-                      subscribed,
-                      "account-settings",
-                    );
-                    const next = { ...account, newsletterSubscribed: subscribed };
-                    setSession(next);
-                    onSessionChange?.(next);
-                    setMessage(subscribed
-                      ? result.welcomeQueued
-                        ? "Subscribed. Your first LIEUVA letter is queued."
-                        : "LIEUVA letters enabled."
-                      : "Newsletter unsubscribed. Your account stays active.");
-                    return true;
-                  } catch (caught) {
-                    setError(service.accountErrorMessage(caught));
-                    return false;
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                onOpenDataRights={() => selectSection("data")}
-              />
+                  onResetPassword={() => void run(async () => {
+                      await service?.requestPasswordReset(account.email!);
+                      setMessage("Password reset email sent.");
+                    })}
+                  onNewsletterChange={async (subscribed) => {
+                    if (!service || busy) return false;
+                    setBusy(true);
+                    setError(undefined);
+                    setMessage(undefined);
+                    try {
+                      const result = await service.setNewsletterPreference(
+                        subscribed,
+                        "account-settings",
+                      );
+                      const next = { ...account, newsletterSubscribed: subscribed };
+                      setSession(next);
+                      onSessionChange?.(next);
+                      setMessage(subscribed
+                        ? result.welcomeQueued
+                          ? "Subscribed. Your first LIEUVA letter is queued."
+                          : "LIEUVA letters enabled."
+                        : "Newsletter unsubscribed. Your account stays active.");
+                      return true;
+                    } catch (caught) {
+                      setError(service.accountErrorMessage(caught));
+                      return false;
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  onOpenDataRights={() => selectSection("data")}
+                />
+              </Suspense>
             )}
             {section === "data" && (
               <AccountDataRights
