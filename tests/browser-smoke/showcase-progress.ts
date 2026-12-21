@@ -1,5 +1,10 @@
 import { expect, type Page } from '@playwright/test';
 
+// Only CI's isolated SwiftShader journeys need extra rendering time.
+export const showcaseTimeout = (normal: number, software: number) =>
+  process.env.LIEUVA_SHOWCASE_GPU === '1' && (process.env.CI || process.env.LIEUVA_BROWSER_SMOKE_SOFTWARE_GL === '1')
+    ? software : normal;
+
 // Observe the real entrance journey in the page. A Playwright poll can miss
 // the single complete frame between GPU readiness and the opening flight.
 export async function watchShowcaseProgress(page: Page) {

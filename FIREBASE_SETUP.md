@@ -704,9 +704,10 @@ unchanged `dist` without rebuilding. Only success of the entire Verify run
 it. Each shard stops at its first exhausted retry and has an 11-minute test
 limit, 12-minute step limit and 15-minute job limit; blocking matrix failure cancels siblings.
 Only the detailed house/pavilion walkthroughs tagged `@showcase-gpu` have an owner-approved
-advisory software-GPU job (five-minute suite, six-minute step, no retry). Its
-failure is retained in diagnostics and the job summary but does not block
-promotion. House route/image/model delivery and every other browser journey
+advisory software-GPU exception. Each of the four walks runs on a separate
+runner with no retry and a 20-minute test limit. A slow draw in one scene
+cannot consume another walk's time. Failures appear in the job summary and
+retained traces. They do not block promotion. House route/image/model delivery and every other browser journey
 remain blocking. The full local suite still runs these walkthroughs; physical
 GPU/mobile performance qualification remains open.
 Within the production release, only the protected deploy job receives

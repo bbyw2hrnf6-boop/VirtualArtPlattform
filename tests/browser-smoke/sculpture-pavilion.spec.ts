@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { watchShowcaseProgress } from './showcase-progress';
+import { showcaseTimeout, watchShowcaseProgress } from './showcase-progress';
 
 test('showcase calibration waits for queued GPU work before enabling supersampling', async ({page}) => {
   await page.setViewportSize({width:1440,height:1000});
@@ -81,12 +81,14 @@ for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
       const modelURL = new URL((await modelRequest).url());
       expect(modelURL.pathname).toBe('/assets/showcases/sculpture-pavilion/sculpture-pavilion-' + (mobile ? 'mobile' : 'desktop') + '-v3.glb');
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
-      await expect(scene).toHaveAttribute('data-ready','true',{timeout:60_000});
+      await expect(scene).toHaveAttribute('data-ready','true',{timeout:showcaseTimeout(60_000, 180_000)});
       await checkProgress();
       await page.getByRole('button', { name: 'Exit flight', exact: true }).click();
       await expect(page.getByLabel('Exhibition room')).toBeVisible();
       await expect(canvas).toBeFocused();
       await expect(page.locator('.visitor-controls')).toBeVisible();
+      await expect(scene).toHaveAttribute('data-camera-owner','visitor');
+      await expect(scene).toHaveAttribute('data-idle','true');
       await expect(scene).toHaveAttribute('data-reflection','planar');
       const start=await scene.getAttribute('data-position');
       const box=(await canvas.boundingBox())!;
@@ -108,10 +110,12 @@ for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
         await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:220,y:370,id:1}]});
         await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();
       } else {
-        await page.keyboard.down('e');await expect.poll(async()=>Number(await scene.getAttribute('data-pitch'))).toBeGreaterThan(.05);await page.keyboard.up('e');
+        await page.keyboard.down('e');
+        try { await expect.poll(async()=>Number(await scene.getAttribute('data-pitch'))).toBeGreaterThan(.05); }
+        finally { await page.keyboard.up('e'); }
       }
       await expect(scene).not.toHaveAttribute('data-position',start!);
-      await expect(scene).toHaveAttribute('data-destination','false',{timeout:60_000});
+      await expect(scene).toHaveAttribute('data-destination','false',{timeout:showcaseTimeout(60_000, 240_000)});
       // Arrival starts the controller's final deceleration; capture the pose
       // only after it settles so Overview restores the same stationary view.
       await expect(scene).toHaveAttribute('data-idle','true');

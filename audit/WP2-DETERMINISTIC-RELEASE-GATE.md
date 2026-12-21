@@ -332,11 +332,14 @@ Failure diagnostics retain a distinct shard suffix.
 
 
 The owner explicitly accepts an exception for the four detailed Forest Fold House / Sculpture Pavilion
-walkthroughs tagged `@showcase-gpu`: pull-request previews run them in an
-advisory step, and push/main runs them against the same verified artifact
-in an advisory software-GPU matrix job. Both have a five-minute test limit,
-a six-minute step limit and no retries. Failure does not change Verify to failure;
-the job summary and retained traces preserve the unresolved qualification. Blocking
+walkthroughs tagged `@showcase-gpu`. Each combination of scene and viewport
+runs on a separate advisory SwiftShader runner with no retries. The preview
+jobs download the tested preview build. On main all four jobs verify and
+serve the same production candidate as the six mandatory shards. The limits
+for a single advisory test, suite, step and job are 20, 21, 22 and 26 minutes
+respectively. The runner allows 180 seconds for the initial frame, 120 seconds
+for interactions and up to 240 seconds for a walk to finish. Each failure
+retains a separate trace and job summary while the other walks continue. Blocking
 Chromium tests still verify the house route, rendered photographs, deferred model
 loading, desktop glTF and all referenced buffers/textures, and mobile GLB
 delivery. All other browser journeys, locked quality checks, hashes, artifact

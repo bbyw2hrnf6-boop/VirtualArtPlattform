@@ -3,6 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 const externalBaseUrl = process.env.LIEUVA_BROWSER_SMOKE_BASE_URL?.trim();
 const softwareRendering = Boolean(process.env.CI) || process.env.LIEUVA_BROWSER_SMOKE_SOFTWARE_GL === '1';
 
+// The four advisory walks render large scenes with SwiftShader. One CI
+// frame can take 16 seconds. Keep normal browser and hardware limits intact.
+const gpuWalk = softwareRendering && process.env.LIEUVA_SHOWCASE_GPU === '1';
+
 export default defineConfig({
   testDir: './tests/browser-smoke',
   outputDir: './artifacts/playwright-results',
@@ -22,12 +26,12 @@ export default defineConfig({
   // speed benchmarks. Linux software rendering can block a browser query for
   // 6–8 seconds; the default 5-second assertion would fail before it returns.
   // Allow several bounded interactions plus scene preparation in each journey.
-  timeout: 180_000,
-  expect: { timeout: 30_000 },
+  timeout: gpuWalk ? 20 * 60_000 : 180_000,
+  expect: { timeout: gpuWalk ? 120_000 : 30_000 },
   reporter: process.env.CI ? 'github' : 'line',
   use: {
     baseURL: externalBaseUrl || 'http://127.0.0.1:4173',
-    actionTimeout: 30_000,
+    actionTimeout: gpuWalk ? 120_000 : 30_000,
     navigationTimeout: 30_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

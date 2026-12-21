@@ -1,5 +1,6 @@
 import { test,expect } from '@playwright/test';
-import { watchShowcaseProgress } from './showcase-progress';
+import { forestRooms } from '../../src/features/showcase/forestRooms';
+import { showcaseTimeout, watchShowcaseProgress } from './showcase-progress';
 
 for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
   test.describe(`Forest Fold House ${viewport.width}`,()=>{
@@ -98,7 +99,9 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         ++requests === 1 ? route.abort('connectionreset') : route.continue());
       await page.getByRole('button',{name:'Enter the house'}).click();
       const scene=page.locator('.obsidian__scene'),canvas=scene.locator('canvas');
-      await expect(scene).toHaveAttribute('data-ready','true',{timeout:90_000});
+      await test.step('Finish the house warm-up after a transfer retry', async () => {
+        await expect(scene).toHaveAttribute('data-ready','true',{timeout:showcaseTimeout(90_000, 180_000)});
+      });
       await checkProgress();
       expect(requests).toBe(2);
       await expect(page.getByRole('button',{name:'Pause flight',exact:true})).toBeVisible();
@@ -129,13 +132,22 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
       expect(models).toHaveLength(1);
       expect(models[0]).toContain(`desktop-v6/forest-${mobile?'mobile':'desktop'}-v9.gltf?v=9`);
       const position=async()=> (await scene.getAttribute('data-position'))!.split(',').map(Number);
+      // Room selection updates the UI before the next rendered camera pose.
+      // An idle frame from the previous room must never qualify a screenshot.
+      const visitRoom = async (index: number) => {
+        await page.getByLabel('House room').selectOption(String(index));
+        await expect.poll(position).toEqual(forestRooms[index].start);
+        await expect(scene).toHaveAttribute('data-idle','true');
+      };
       expect((await position())[1]).toBeCloseTo(5.1,1);
       // Keep input active until the rendered camera responds. A fixed 350 ms
       // hold measured CI's software GPU speed, then polled a stopped camera.
-      await canvas.focus();await page.keyboard.down('KeyE');
-      try{await expect.poll(async()=>Number(await scene.getAttribute('data-pitch'))).toBeGreaterThan(.15);}
-      finally{await page.keyboard.up('KeyE');}
-      await page.getByLabel('House room').selectOption('2');
+      await test.step('Look up after the day and night transitions', async () => {
+        await canvas.focus();await page.keyboard.down('KeyE');
+        try{await expect.poll(async()=>Number(await scene.getAttribute('data-pitch'))).toBeGreaterThan(.15);}
+        finally{await page.keyboard.up('KeyE');}
+      });
+      await visitRoom(2);
       await expect.poll(async()=>(await position())[0]).toBeCloseTo(.4,1);
       // Drag down to reveal the bridge deck, then hit its visible top surface.
       const box=(await canvas.boundingBox())!;
@@ -143,33 +155,35 @@ for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
         await canvas.dispatchEvent('pointerdown',{pointerId:41,pointerType:'touch',button:0,clientX:box.x+box.width*.5,clientY:box.y+box.height*.45});
         await canvas.dispatchEvent('pointermove',{pointerId:41,pointerType:'touch',clientX:box.x+box.width*.5,clientY:box.y+box.height*.63});
         await canvas.dispatchEvent('pointerup',{pointerId:41,pointerType:'touch',button:0,clientX:box.x+box.width*.5,clientY:box.y+box.height*.63});
-        await page.touchscreen.tap(box.x+box.width*.5,box.y+box.height*.66);
       }else{
         await page.mouse.move(box.x+box.width*.5,box.y+box.height*.45);await page.mouse.down();await page.mouse.move(box.x+box.width*.5,box.y+box.height*.66,{steps:12});await page.mouse.up();
-        await page.mouse.click(box.x+box.width*.5,box.y+box.height*.66);
       }
+      // A raycast must use the matrix from the tilted view.
+      await expect.poll(async()=>Number(await scene.getAttribute('data-pitch'))).toBeLessThan(-.2);
+      if(mobile)await page.touchscreen.tap(box.x+box.width*.5,box.y+box.height*.66);
+      else await page.mouse.click(box.x+box.width*.5,box.y+box.height*.66);
       await expect.poll(async()=>(await position())[0]).toBeGreaterThan(.65);
       await page.getByRole('button',{name:'Overview',exact:true}).click();await expect(scene).toHaveAttribute('data-mode','overview');
       await page.screenshot({path:info.outputPath(`forest-overview-${viewport.width}.png`)});
       await page.getByRole('button',{name:'Walk',exact:true}).click();await expect(scene).toHaveAttribute('data-mode','walk');
-      await page.getByLabel('House room').selectOption('5');await expect.poll(async()=>(await position())[1]).toBeCloseTo(1.7,1);
+      await visitRoom(5);await expect.poll(async()=>(await position())[1]).toBeCloseTo(1.7,1);
       await page.screenshot({path:info.outputPath(`forest-lounge-${viewport.width}.png`)});
-      await page.getByLabel('House room').selectOption('7');
-      await expect(scene).toHaveAttribute('data-idle','true');
+      await visitRoom(7);
       await page.screenshot({path:info.outputPath(`forest-courtyard-${viewport.width}.png`)});
-      await page.getByLabel('House room').selectOption('6');
+      await visitRoom(6);
       await canvas.focus();await page.keyboard.down('ArrowLeft');
       try{await expect.poll(async()=>Number(await scene.getAttribute('data-yaw'))).toBeGreaterThan(0);}
       finally{await page.keyboard.up('ArrowLeft');}
       await expect(scene).toHaveAttribute('data-idle','true');
       await page.screenshot({path:info.outputPath(`forest-mirror-${viewport.width}.png`)});
+      const dayFrame = await scene.getAttribute('data-frames');
       await page.getByRole('button',{name:'Night',exact:true}).click();
       await expect(scene).toHaveAttribute('data-lighting','night');
+      await expect(scene).not.toHaveAttribute('data-frames',dayFrame!);
       await expect(scene).toHaveAttribute('data-idle','true');
       await page.screenshot({path:info.outputPath(`forest-mirror-night-${viewport.width}.png`)});
-      for(const room of ['5','7']){
-        await page.getByLabel('House room').selectOption(room);
-        await expect(scene).toHaveAttribute('data-idle','true');
+      for(const room of [5,7]){
+        await visitRoom(room);
         await page.screenshot({path:info.outputPath(`forest-night-courtyard-${room}-${viewport.width}.png`)});
       }
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
