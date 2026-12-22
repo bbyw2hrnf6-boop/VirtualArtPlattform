@@ -2,6 +2,8 @@
 
 The interactive exhibition loads `danny-gallery-v3.glb` or `danny-gallery-mobile-v3.glb` on the low tier. The non-WebGL directory reads the seven original images from `danny-gallery-mobile.glb`. The two entry paths remain distinct.
 
+On narrow screens the two entry buttons fill the available row or stack. Check the entry at 390 × 844 and 589 × 617. The duplicate caption stays below the choice or fades out on short screens until the visitor enters. The Share menu keeps its own layout.
+
 The new hall retains the original scene layout, view anchors, artwork surfaces and navigation. Warm wall washes, shadowing and the new walnut fit-out are baked into material maps and vertex colors. The replacement leaves are static. The water in the annex keeps its authored animation. Walk adds a graded planar reflection that follows the camera. Overview removes the reflection and lifts the ceiling. The vertical panel behind wARTrobe is plaster and never counts as walkable ground.
 
 `threshold-front-v3.webp` is the frontal homepage cover, entry backdrop and page metadata image. `threshold-angle-v3.webp` is the Explore Spaces cover. Both come from native 3840 × 2160 renders of the same model with the seven original artwork sources. The web scene uses adaptive resolution and a separate reflection pass. See the [rebuild instructions](../../../blender/threshold/README.md) and [rights](../../../ASSET_LICENSES.md).

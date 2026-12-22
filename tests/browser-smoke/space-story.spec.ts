@@ -172,6 +172,9 @@ test.describe('mobile Danny entry', () => {
     expect(bounds).not.toBeNull();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+    const caption = viewer.locator('.viewer-caption');
+    await expect(caption).toHaveCSS('opacity', '1');
+    expect((await caption.boundingBox())!.y).toBeGreaterThan(bounds!.y + bounds!.height);
     for (const label of ['Enter 3D', 'View works']) {
       const button = entry.getByRole('button', { name: new RegExp(label) });
       await expect(button).toBeVisible();
@@ -179,6 +182,18 @@ test.describe('mobile Danny entry', () => {
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
 
+    // A short split-screen window used to crop the caption behind the panel
+    // and reserve an empty third column for a nonexistent share action.
+    await page.setViewportSize({ width: 589, height: 617 });
+    await expect(caption).toHaveCSS('opacity', '0');
+    const actions = entry.locator('.space-share__actions');
+    const row = (await actions.boundingBox())!;
+    const enter = (await entry.getByRole('button', { name: /Enter 3D/ }).boundingBox())!;
+    const works = (await entry.getByRole('button', { name: /View works/ }).boundingBox())!;
+    expect(works.y).toBeCloseTo(enter.y);
+    expect(Math.abs(works.x + works.width - row.x - row.width)).toBeLessThan(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(caption).toHaveCSS('opacity', '1');
     await entry.getByRole('button', { name: /View works/ }).tap();
     const directory = page.getByRole('dialog', { name: /Threshold.*Artwork directory/ });
     await expect(directory).toBeVisible();

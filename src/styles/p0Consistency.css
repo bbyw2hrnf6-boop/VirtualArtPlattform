@@ -78,7 +78,22 @@
   white-space: nowrap;
 }
 
+/* The entry choice shares panel styling with Share, but has just two actions.
+   The Walk controls only need space once the visitor enters the room. */
+@media (max-height: 680px) {
+  .viewer--threshold > .space-share__panel ~ .viewer-caption {
+    opacity: 0;
+  }
+}
 @media (max-width: 620px) {
+  .viewer--threshold > .space-share__panel .space-share__actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+  }
+  .viewer--threshold > .space-share__panel ~ .viewer-caption {
+    width: auto;
+    right: 20px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
   .canvas-wrap:has(.gallery-scene--editor-walk) .canvas-badge { display: none; }
   .gallery-scene--editor-walk .scene-hint {
     bottom: calc(174px + env(safe-area-inset-bottom));
