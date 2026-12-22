@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { zipSync } from "fflate";
 import { adminShell } from "./lib/admin-shell.mjs";
 import { releaseStamp } from "./lib/release-stamp.mjs";
 
@@ -61,3 +62,12 @@ for (const tier of ["desktop", "mobile"]) {
   await unlink(path.join(pavilion, `sculpture-pavilion-${tier}.glb`));
 }
 for (const dir of [pavilion, forest]) await stat(path.join(dir, "probes-v1.webp"));
+
+// A small, auditable companion. Never include a local incoming directory or renders.
+const companion = {};
+for (const name of ["lab.py", "sample.json", "watch.py", "RoomLab.command", "README.md"]) {
+  const data = await readFile(path.join(repositoryRoot, "blender/room-lab", name));
+  const mode = name.endsWith(".command") ? 0o100755 : 0o100644;
+  companion["LIEUVA-Blender/" + name] = [data, { os: 3, attrs: mode * 65536, mtime: new Date(2026, 0, 1) }];
+}
+await writeFile(path.join(repositoryRoot, "dist/room-lab/LIEUVA-Blender.zip"), zipSync(companion));

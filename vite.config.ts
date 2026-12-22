@@ -24,6 +24,7 @@ export default defineConfig(({ command }) => ({
       compress: { passes: 4, reduce_funcs: false, lhs_constants: false },
     },
     rolldownOptions: {
+      input: {index: 'index.html', roomLab: 'room-lab/index.html'},
       output: {
         codeSplitting: {
           // Keep the SDK and its account adapter together for compression.

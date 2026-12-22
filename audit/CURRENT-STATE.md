@@ -6,6 +6,8 @@ Use `git status`, `git log`, the GitHub workflow and `/release.json` for the act
 
 LIEUVA provides the landing story, Explore, Creator Hub/profiles, account/access management, three-template Studio, local drafts and recovery, artwork/room editing, Arrange, Walk Preview, publication review, canonical Space sharing and the Danny reference exhibition.
 
+Room Lab is an optional stand-alone Studio experiment for rectangular rooms. Four clockwise wall views support marked proportions, with four optional diagonal views for floor and ceiling colour. A known length anchors scale. Measurements and placements can be exported to a separate desktop Blender process. No automatic furniture reconstruction, image upload or Space publication is provided. The independent entry has a 24 KB JS and 6 KB CSS gzip budget. Shared assets still count toward the main application.
+
 Studio hands published Spaces to My Spaces in the Creator Hub. Owners can send visitor links to public or unlisted Spaces. Sharing a Space in a post requires a public profile and a current, public, active owned revision. If the Space is withdrawn or replaced, readers lose the attached thread. Listing on the profile and in Explore remain distinct, subject to approval. Changing access never writes a feed post.
 
 The Hub and separate on-demand account panels add 13 KiB to the aggregate JavaScript allowance and 2 KiB to aggregate CSS. Entry, individual lazy chunk, Studio asset limits and product targets remain unchanged.

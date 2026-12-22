@@ -1,0 +1,71 @@
+name: Room Lab Blender check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - blender/room-lab/**
+      - .github/workflows/room-lab.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the synthetic sample and renderer
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: blender/room-lab
+
+      - name: Verify the Blender LTS archive against the published SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          release=https://download.blender.org/release/Blender4.5
+          version=blender-4.5.13
+          archive="$version-linux-x64.tar.xz"
+          curl --proto '=https' --retry 3 -fsSL "$release/$version.sha256" -o sums
+          curl --proto '=https' --retry 3 -fsSL "$release/$archive" -o "$archive"
+          awk -v file="$archive" '$2 == file || $2 == "*"file {print $1 "  " file}' sums |
+            sha256sum --strict --check -
+          mkdir blender
+          tar -xf "$archive" -C blender --strip-components=1
+
+      - name: Render both views in CPU Cycles
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --offline-mode \
+            --python-exit-code 1 --python blender/room-lab/lab.py -- \
+            blender/room-lab/sample.json artifacts/room-lab --require-blender --width 800 --samples 8
+          cd artifacts/room-lab
+          python3 - <<'PY'
+          import json, pathlib, struct
+          report = json.loads(pathlib.Path("report.json").read_text())
+          assert report["engine"] == "CYCLES" and report["samples"] == 8
+          assert (report["width"], report["height"]) == (800, 450)
+          assert pathlib.Path("room.blend").stat().st_size > 0
+          data = pathlib.Path("room.glb").read_bytes()
+          assert struct.unpack_from("<4sII", data) == (b"glTF", 2, len(data))
+          views = [pathlib.Path(name + ".jpg").read_bytes() for name in ("front", "reverse")]
+          assert views[0] != views[1]
+          assert all(v.startswith(b"\xff\xd8") and v.endswith(b"\xff\xd9") for v in views)
+          PY
+
+      - name: Keep the two rendered views, model and report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: room-lab-sample-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/room-lab/front.jpg
+            artifacts/room-lab/reverse.jpg
+            artifacts/room-lab/room.glb
+            artifacts/room-lab/report.json
+          if-no-files-found: error
+          retention-days: 3

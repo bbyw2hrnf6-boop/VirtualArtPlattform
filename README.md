@@ -7,6 +7,7 @@ Live product: [lieuva.com](https://lieuva.com/)
 ## Fast orientation
 
 - **Studio:** Arrange and Walk Preview share one Three.js scene. The three current templates are White Cube, Warm Gallery (`nocturne`) and Grand Forum (`pavilion`).
+- **Room Lab** is an optional browser experiment in Studio → More. [Try the lab](https://lieuva.com/room-lab/) or read the [desktop render guide](./blender/room-lab/README.md). Local plans are separate from the three publishable templates.
 - **Creator Hub:** Create in Studio. In [My Spaces](https://lieuva.com/creator-hub#creator-spaces), send a visitor link, manage access, or preview a feed post with a public Space or one visible work. Profile listing and Explore are independent.
 - **Delivery:** published Spaces keep the existing `galleries/{galleryId}` identity; clean delivery is `/spaces/{galleryId}`. Legacy AURA/gallery names remain contracts.
 - **Bespoke demos:** Obsidian, Sculpture Pavilion and Forest Fold House are read-only, lazy-loaded showcases. They are not Studio templates or Firebase publications.

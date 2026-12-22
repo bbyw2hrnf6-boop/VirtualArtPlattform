@@ -2,6 +2,7 @@
 
 Read this for the shared Three.js scene, Studio editor, placement, Walk or template work.
 
+- Room Lab opens through the saved Studio exit. Keep the optional `/room-lab/` entry independent from Studio drafts and publication. Room photos, artwork images and measurement text stay in the tab. Only an explicit export may save the versioned measurements, colours and placements. Match `room-lab/plan.mjs` to `blender/room-lab/lab.py`. Test with synthetic data or public demo images.
 - Do not recreate the renderer, PMREM environment, controls or complete scene for selection, transform or mode changes.
 - `scene/roomFinishes.ts` owns the metric wall, floor and custom ceiling profiles for Studio and published visits. Mount, edit, undo and restore use the same selected maps. Preserve UV1 for Blender AO. Keep finish edits independent of geometry, controls and placement.
 - Room lighting uses one shared pair of half-float area-light lookups. After a Three.js upgrade, regenerate with `node scripts/pack-room-lighting.mjs`, update the revisioned URL and rerun the light data and room probe tests. Projected floor reflections reuse the existing room capture on balanced and high tiers.

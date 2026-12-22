@@ -5,6 +5,7 @@
   padding: 14px 18px;
   border-bottom: 1px solid #494d43;
 }
+.studio .studio-workspace button:last-child { grid-column: 1 / -1 }
 .studio .studio-workspace button,
 .studio .studio-height-review button,
 .studio .studio-wall-confirm,

@@ -2142,6 +2142,8 @@ function Studio({
               onClick={() => void goToWorkspace(hub)}>{post ? "Back to discussion" : "Creator Hub"} ↗</button>
             <button type="button" disabled={!storageReady || leaving || publishing || uploading || curating}
               onClick={() => void goToWorkspace(mySpaces)}>My Spaces ↗</button>
+            <button type="button" disabled={!storageReady || leaving || publishing || uploading || curating}
+              onClick={() => void goToWorkspace('./room-lab/')}>Room Lab · Beta ↗</button>
           </nav>
           <section className="mobile-tool-more" data-studio-tool="more" aria-label="More Studio tools">
             <button type="button" onClick={() => chooseMobileTool('ceiling')}>Ceiling <span aria-hidden="true">↗</span></button>

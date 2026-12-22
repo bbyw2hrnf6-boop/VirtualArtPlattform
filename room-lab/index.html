@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f6f5ee">
+  <title>Room Lab · LIEUVA Studio</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<header><a id="back" href="../#/create" aria-label="Return to Studio">← Studio</a>
+  <b>LIEUVA</b><span class="tag">Lab 01</span></header>
+<main>
+  <nav aria-label="Room steps">
+    <button data-step="0" aria-current="step">01　Photos</button>
+    <button data-step="1">02　Scale</button>
+    <button data-step="2">03　Explore</button>
+  </nav>
+  <p id="notice" role="status" hidden></p>
+  <section id="photos">
+    <div class="heading"><h1 tabindex="-1">Room <i>Lab</i></h1><p>Turn photos of a rectangular room into a space you can walk through. Your images stay in this tab.</p></div>
+    <div class="grid">
+      <div>
+        <div class="stage">
+          <svg id="guide" viewBox="0 0 480 320" role="img" aria-label="Facing the selected wall">
+            <defs>
+              <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".7" fill="#82897c"/></pattern>
+              <pattern id="boards" width="25" height="25" patternTransform="matrix(1 .47 -1 .47 0 0)" patternUnits="userSpaceOnUse"><path d="M25 0 H0 V25" fill="none" stroke="#969b8b" stroke-width="1"/></pattern>
+            </defs>
+            <path fill="url(#dots)" opacity=".55" d="M0 0H480V320H0Z"/>
+            <g stroke="#c6cabd" stroke-linejoin="round" fill="none">
+              <path d="M42 190 242 96 438 188 238 282Z" fill="#43483d"/>
+              <path d="M42 190 242 96 438 188 238 282Z" fill="url(#boards)"/>
+              <g id="planes">
+                <path d="M42 190V87L242 0V96Z"/>
+                <path d="M242 96V0L438 85V188Z"/>
+                <path d="M438 188V85L238 179V282Z"/>
+                <path d="M238 282V179L42 87V190Z"/>
+              </g>
+              <path d="M42 190v8l196 92 200-94v-8M238 282v8"/>
+            </g>
+            <g id="arrow" fill="#d9ff43"><path d="M240 191 204 133 276 133Z" opacity=".22"/><path d="M232 196 240 177 248 196 240 192Z"/></g>
+          </svg>
+          <div id="frame" hidden><canvas id="photo"></canvas></div>
+          <span id="counter"></span>
+        </div>
+        <div id="markTools" hidden>
+          <p id="markHelp"></p>
+          <div class="row"><button id="undo">Undo point</button><button id="remove">Remove photo</button><button id="nextShot" class="dark">Next shot</button></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 id="face"></h2>
+        <p id="instruction"></p>
+        <div class="row">
+          <button id="snap" class="dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Take photo</button>
+          <button id="pick">Choose files</button>
+        </div>
+        <input hidden id="camera" type="file" capture="environment" accept="image/*">
+        <input hidden id="files" type="file" multiple accept="image/*">
+        <div class="strip"><b>Walls · clockwise</b><span id="count"></span></div>
+        <div id="walls" class="shots"></div>
+        <div class="strip"><b>Corners</b><span>Optional</span></div>
+        <div id="corners" class="shots"></div>
+        <details><summary>How to photograph your room</summary>
+          <p>Start opposite the front wall. Face it squarely at eye level, then turn clockwise for right, back and left. Keep all four corners visible. Use landscape, 1× and even daylight. Avoid people, mirrors and strong backlight.</p>
+          <p>For more floor and ceiling samples add four diagonal views. Select a wall photo and tap its four corners for proportions. Measure at least one length. Four walls plus four corners is our test protocol for a rough shell, not a precision scan.</p>
+          <p>Pick files in shot order. Additional photos fill empty slots. To retake a shot, select it and remove it first. A single photo is enough to start. Unseen walls use an average colour. Furniture stays flat in photos.</p>
+        </details>
+        <button id="scale" class="primary">Set dimensions　→</button>
+        <div class="row"><button id="sample" class="link">Try a sample</button><button id="open" class="link">Open plan</button></div>
+        <input hidden id="plan" type="file" accept=".json,application/json">
+      </div>
+    </div>
+  </section>
+  <section id="scaleStep" hidden>
+    <div class="heading"><h1 tabindex="-1">Set the <i>scale</i></h1><p>A known length anchors your wall marks. Enter all three dimensions for the closest match.</p></div>
+    <div class="grid">
+      <div>
+        <div class="stage"><svg id="draft" viewBox="0 0 480 320" role="img" aria-label="Measured floor plan"></svg></div>
+        <div id="colours"></div>
+        <p id="basis"></p>
+      </div>
+      <div class="panel">
+        <label for="prompt">Describe the size</label>
+        <textarea id="prompt" rows="2" maxlength="400" placeholder="4,5 m breit, 5 m lang, 2,7 m hoch"></textarea>
+        <p class="small">DE · EN · NL　Use metres or cm, e.g. 4.5 × 5 × 2.7 m. We only read measurements.</p>
+        <button id="read">Apply measurements</button>
+        <div id="dims" class="row"></div>
+        <div class="row"><button id="clear" class="link">Use photo estimates</button><button id="restore" class="link">Restore last size</button></div>
+        <label class="texture"><input id="texture" type="checkbox"> Project marked walls in 3D</label>
+        <p id="textureHelp" class="small"></p>
+        <div id="suggestions"></div>
+        <button id="build" class="primary">Enter room　→</button>
+        <button data-step="0" class="link">← Edit photos</button>
+      </div>
+    </div>
+  </section>
+  <section id="explore" hidden>
+    <div class="heading"><h1 tabindex="-1">Your <i>room</i></h1><p id="summary"></p></div>
+    <div class="grid">
+      <div>
+        <div id="viewport" class="stage">
+          <canvas id="scene" tabindex="0" aria-label="Room preview. Drag to look, tap to walk or use arrow keys."></canvas>
+          <div id="pad" class="row" aria-label="Walk controls">
+            <button data-move="0,-1" aria-label="Step left">←</button><button data-move="1,0" aria-label="Forward">↑</button><button data-move="-1,0" aria-label="Backward">↓</button><button data-move="0,1" aria-label="Step right">→</button>
+          </div>
+        </div>
+        <div class="row modes"><button id="walk" aria-pressed="true">Walk</button><button id="overview" aria-pressed="false">Overview</button><button id="reset">Reset view</button></div>
+        <p class="small" id="gesture">Drag to look. Tap the floor to walk or use the arrow keys.</p>
+        <div id="proofs" class="row"></div>
+      </div>
+      <div class="panel">
+        <details open><summary>Decorate &amp; edit</summary>
+          <div id="items"></div>
+          <div class="row">
+            <label>Add<select id="kind"><option value="art">Artwork</option><option value="window">Window</option><option value="door">Door</option></select></label>
+            <label>Wall<select id="wall"></select></label>
+          </div>
+          <div id="artTools" class="row"><button id="hang">Choose art</button><input id="art" type="file" hidden accept="image/*"><input type="color" id="paint" value="#c96949" aria-label="Artwork colour"></div>
+          <div id="placement"></div>
+          <p id="problem" role="status"></p>
+          <button id="add" class="dark">Place artwork</button>
+        </details>
+        <button id="render" class="primary">Render 3 views</button>
+        <button id="save">Save room plan</button>
+        <details><summary>Render with Blender on Mac</summary>
+          <p>On a Mac with Blender and Python 3, unzip the companion and start RoomLab.command. Choose a private folder accessible on both devices, such as iCloud Drive. Leave it running.</p>
+          <a class="button" download href="./LIEUVA-Blender.zip">Download Mac companion ↓</a>
+          <p>Save the Room-…json plan to that folder. Blender creates two renders, a .blend and a GLB on the Mac. Open the output folder in Files to see them. See README for setup.</p>
+          <button id="share">Send plan to Files</button>
+        </details>
+        <p class="small">Temporary experiment. The plan saves sizes, colours and placements only. Photos and artwork images stay in this tab. Closing it clears them. No Studio draft is changed.</p>
+        <button class="link" data-step="1">← Edit room</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="./main.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "width": 5.2,
+  "depth": 4.1,
+  "height": 2.8,
+  "walls": ["#e6dccb", "#bbceca", "#48625f", "#e7ddce"],
+  "floor": "#927058",
+  "ceiling": "#f8f6f1",
+  "openings": [
+    {"wall": 0, "kind": "window", "x": 1.15, "y": 1.53, "width": 1.5, "height": 1.5},
+    {"wall": 2, "kind": "door", "x": 3.85, "y": 1.05, "width": 0.94, "height": 2.1}
+  ],
+  "art": [
+    {"wall": 0, "x": 3.45, "y": 1.47, "width": 1.1, "height": 1.36, "color": "#c46649"},
+    {"wall": 2, "x": 1.6, "y": 1.47, "width": 1.62, "height": 1.12, "color": "#d3b57d"}
+  ]
+}
