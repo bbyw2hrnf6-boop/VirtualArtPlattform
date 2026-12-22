@@ -9,6 +9,7 @@ Read this for the shared Three.js scene, Studio editor, placement, Walk or templ
 - For new or moved objects check both the stored footprint convention and the rendered Three.js Y rotation against walls and neighbours. Keep existing poses readable on restore, appearance edits and publication.
 - Fit the directional shadow camera to the room in light space. Keep the shadow budget of the current quality tier when rebuilding fixtures. An open mobile tool sheet should leave the Arrange camera framed in the visible area.
 - Preserve draft recovery, undo/redo, visible local-vs-live state, reduced motion, keyboard focus, touch access and non-WebGL artwork access.
+- Threshold uses the [revisioned demo models](../../../public/assets/demo/README.md). Preserve their baked unlit maps and linear vertex colors. The vertical wARTrobe panel cannot be a floor target. Keep the planar reflection on the horizontal stone in Walk, disable it in Overview and refresh it after context restoration.
 - Public Space entry offers **Enter 3D** and **View works** as equal paths; choosing works does not create a WebGL scene. Renderer failure opens the complete directory.
 - On WebGL context loss, suspend scene motion and interaction while retaining the mounted visitor runtime. Keep the directory open until a post-restore frame is confirmed; a failed recovery stays on the artwork path without an automatic retry loop.
 - Movement targets must be reachable using the existing collider/navigation data. Keep Arrange and Walk session state distinct from persisted artwork data.

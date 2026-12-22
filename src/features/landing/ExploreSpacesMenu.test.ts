@@ -18,7 +18,8 @@ describe("landing Space discovery contract", () => {
 
     expect(menuSource).toContain("Danny Hirsch Arts · Reference Space");
     expect(menuSource).toContain("Threshold");
-    expect(menuSource).toContain("./assets/demo/danny-cover.webp");
+    expect(menuSource).toContain("./assets/demo/threshold-angle-v3.webp");
+    expect(appSource).toContain("./assets/demo/threshold-front-v3.webp");
     expect(pinnedIndex).toBeGreaterThan(-1);
     expect(pinnedIndex).toBeLessThan(liveRoomsIndex);
   });

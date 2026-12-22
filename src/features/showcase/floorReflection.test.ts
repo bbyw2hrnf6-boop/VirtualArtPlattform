@@ -35,6 +35,15 @@ describe('planar reflection surface isolation', () => {
     }
   });
 
+  it('uses the sharper polished surface only when requested', () => {
+    const floor = createFloorReflection(true, { geometry: new PlaneGeometry(), center: new Vector3(0, .036, 4.15), seamless: true, polished: true });
+    const uniforms = (floor.material as ShaderMaterial).uniforms;
+    expect(uniforms.polished.value).toBe(true);
+    expect(uniforms.water.value).toBe(false);
+    expect(floor.position.y).toBe(.036);
+    floor.dispose(); floor.geometry.dispose();
+  });
+
   it.each([false, true])('keeps existing stone filtering unchanged (compact=%s)', compact => {
     for (const seamless of [false, true]) {
       const reflection = createFloorReflection(compact, { geometry: new PlaneGeometry(), center: new Vector3(), seamless });
@@ -43,6 +52,7 @@ describe('planar reflection surface isolation', () => {
       expect(texture.generateMipmaps).toBe(false);
       expect(texture.minFilter).toBe(LinearFilter);
       expect((reflection.material as ShaderMaterial).uniforms.water.value).toBe(false);
+      expect((reflection.material as ShaderMaterial).uniforms.polished.value).toBe(false);
       reflection.dispose(); reflection.geometry.dispose();
     }
   });

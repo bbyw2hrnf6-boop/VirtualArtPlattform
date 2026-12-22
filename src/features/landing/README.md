@@ -20,6 +20,7 @@ Keep the language consistent with [`PRODUCT_BRAND`](../../config/brand.ts): **LI
 ## Acceptance criteria for homepage changes
 
 - A first-time visitor can distinguish **create**, **explore published work** and **enter a bespoke example**, and can reach each action from the page.
+- Threshold uses the frontal render in Follow the work and the angled render in Explore Spaces. Both open the same Danny Hirsch demo. Keep the render assets in sync with the [demo delivery](../../../public/assets/demo/README.md).
 - The three Studio templates and three bespoke showcases stay distinct in copy, links and imagery. A showcase must not promise Studio editing or Firebase publication.
 - Copy does not turn a local save into a live publication, an Explore request into guaranteed placement, or a future paid feature into a current offer.
 - The Studio story keeps a readable poster and a working Create action while WebGL loads, fails or is deferred by Data Saver. The first view shows a furnished White Cube with three works and a short explanation of browser creation and link sharing. Keep this cover after preparation until native scrolling or the optional 20-second Studio demo reveals the actual cutaway. Four selectable chapters use 500 svh on desktop and 440 svh on narrow displays, with a direct skip to the showcase introduction. Reduced motion keeps a static scene and readable steps. Its scroll animation pauses when the camera settles and resumes for user input, viewport changes and playback.

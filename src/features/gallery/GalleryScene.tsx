@@ -25,6 +25,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { isShortGalleryWall, type DecorPlacement, type GalleryDraft, type WallId } from "./types";
 import { artworkPresentationMetrics } from "./artworkPresentation";
 import { getTemplate } from "./templates";
@@ -4979,7 +4980,7 @@ export function DannyDemoScene({
     element.dataset.tourAutoplay =
       quality.tier === "low" ? "disabled-low-tier" : "disabled";
     element.dataset.tourPacing = "distance-and-turn";
-    element.dataset.lightingPreset = "pitch-neutral-v3";
+    element.dataset.lightingPreset = "threshold-baked-v3";
     element.dataset.toneMappingExposure =
       renderer.toneMappingExposure.toFixed(2);
     element.appendChild(renderer.domElement);
@@ -5049,6 +5050,17 @@ export function DannyDemoScene({
     let routeWaypoints: DannyRouteWaypoint[] = [];
     let tourPoses: DannyTourPose[] = [];
     let effectiveQualityTier = quality.tier;
+    // Load the showcase renderer only for Threshold, in parallel with the GLB.
+    const floorModule = import("../showcase/floorReflection").catch(() => undefined);
+    let reflection: Reflector | undefined;
+    const sizeReflection = () => {
+      if (!reflection) return;
+      const size = effectiveQualityTier === "low" ? 512
+        : window.matchMedia("(pointer: coarse), (max-width: 767px)").matches ? 768
+        : effectiveQualityTier === "high" ? 1536 : 1024;
+      reflection.getRenderTarget().setSize(size, size);
+      (reflection.material as THREE.ShaderMaterial).uniforms.texel.value.set(1 / size, 1 / size);
+    };
     let authoredLights: THREE.Light[] = [];
     element.dataset.dollhouse = mode === "walk" ? "inactive" : "active";
 
@@ -5163,9 +5175,24 @@ export function DannyDemoScene({
       new THREE.Quaternion().setFromRotationMatrix(
         lookMatrix.lookAt(position, target, camera.up),
       );
+    const frameHall = () => {
+      const w = Math.max(1, element.clientWidth);
+      const h = Math.max(1, element.clientHeight);
+      // Leave space for the touch controls below the artwork in portrait.
+      if (mode === "walk" && w / h < 0.75) camera.setViewOffset(w, h, 0, h * 0.1, w, h);
+      else {
+        camera.aspect = w / h;
+        camera.clearViewOffset();
+      }
+    };
     const applyPresentation = () => {
       const overview = mode === "overview";
+      frameHall();
       ground.visible = overview;
+      if (reflection) {
+        reflection.visible = !overview;
+        reflection.forceUpdate = true;
+      }
       ceilingObjects.forEach((object) => {
         object.visible = !overview;
       });
@@ -5654,20 +5681,14 @@ export function DannyDemoScene({
 
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const dannyMarbleTexture = new THREE.TextureLoader().load(
-      publicAssetUrl("./assets/materials/aura-nero-marquina-v2.webp"),
-    );
-    dannyMarbleTexture.flipY = false;
-    dannyMarbleTexture.wrapS = dannyMarbleTexture.wrapT = THREE.RepeatWrapping;
-    dannyMarbleTexture.colorSpace = THREE.SRGBColorSpace;
-    dannyMarbleTexture.anisotropy = Math.min(
+    const anisotropy = Math.min(
       renderer.capabilities.getMaxAnisotropy(),
       quality.tier === "low" ? 2 : 4,
     );
     const modelUrl =
       quality.tier === "low"
-        ? publicAssetUrl("./assets/demo/danny-gallery-mobile.glb")
-        : publicAssetUrl("./assets/demo/danny-gallery.glb");
+        ? publicAssetUrl("./assets/demo/danny-gallery-mobile-v3.glb")
+        : publicAssetUrl("./assets/demo/danny-gallery-v3.glb");
     element.dataset.modelVariant = quality.tier === "low" ? "mobile" : "full";
     element.dataset.meshoptWorkers = String(ensureMeshoptWorkers());
     loader.load(
@@ -5744,14 +5765,16 @@ export function DannyDemoScene({
             ).toLowerCase();
             const isCeiling =
               metadataRole === "ceiling" || /ceiling|roof/.test(name);
-            const isWall = metadataRole === "wall" || /(^|_)wall/.test(name);
+            // The alternate marble panel is vertical, behind wARTrobe.
+            const isWall = object.name === "ARCH_Floor_Alt" ||
+              metadataRole === "wall" || /(^|_)wall/.test(name);
             const isOverviewOccluder = /door|backing|recess|partition/.test(
               `${name} ${metadataRole}`,
             );
             isArtwork ||=
               metadataRole === "artwork" ||
               /surface_detail|artwork|wartrobe_genuine/.test(name);
-            isFloor ||= metadataRole === "floor" || /floor|ground/.test(name);
+            isFloor ||= !isWall && (metadataRole === "floor" || /floor|ground/.test(name));
             if (isCeiling) ceilingObjects.add(object);
             const snapshot = {
               transparent: material.transparent,
@@ -5767,83 +5790,11 @@ export function DannyDemoScene({
               !overviewOccluderMaterials.has(material)
             )
               overviewOccluderMaterials.set(material, snapshot);
-            if (material.emissive) {
-              material.emissive.set("#000000");
-              material.emissiveIntensity = 0;
-            }
-            if (isArtwork) {
-              material.color?.set("#ffffff");
-              if (material.map) {
-                material.map.colorSpace = THREE.SRGBColorSpace;
-                material.map.needsUpdate = true;
-              }
-              material.roughness = 0.72;
-              material.toneMapped = false;
-            } else if (material.color) {
-              const floorLike =
-                metadataRole === "floor" || /floor|marble|stone/.test(name);
-              const polishedMarble =
-                /marble|floor_tile|floor_alt|polished/.test(name);
-              const bronze =
-                metadataRole === "bronze" || /bronze|frame|trim/.test(name);
-              material.color.set(
-                polishedMarble
-                  ? "#ffffff"
-                  : floorLike && material.map
-                    ? "#0f100f"
-                  : floorLike
-                    ? "#171817"
-                  : isWall
-                    ? "#423e38"
-                    : isCeiling
-                      ? "#22231f"
-                      : bronze
-                        ? "#896a42"
-                        : /leaf|stem|botanical/.test(name)
-                          ? "#2b482d"
-                          : "#1b1c19",
-              );
-              if (polishedMarble) material.map = dannyMarbleTexture;
-              material.roughness = polishedMarble
-                ? quality.tier === "low"
-                  ? 0.28
-                  : 0.18
-                : floorLike
-                  ? 0.58
-                  : bronze
-                    ? 0.34
-                    : 0.72;
-              material.metalness = polishedMarble
-                ? 0.02
-                : bronze
-                  ? 0.62
-                  : material.metalness;
-              material.envMapIntensity = polishedMarble
-                ? quality.tier === "low"
-                  ? 0.72
-                  : 1.05
-                : bronze
-                  ? 1.1
-                  : floorLike
-                    ? 0.48
-                    : 0.28;
-              if (
-                polishedMarble &&
-                material instanceof THREE.MeshPhysicalMaterial
-              ) {
-                material.clearcoat = quality.tier === "low" ? 0.18 : 0.3;
-                material.clearcoatRoughness = 0.12;
-              }
-              if (material.map) {
-                material.map.colorSpace = THREE.SRGBColorSpace;
-                material.map.anisotropy = Math.min(
-                  renderer.capabilities.getMaxAnisotropy(),
-                  quality.tier === "low" ? 2 : 4,
-                );
-                material.map.needsUpdate = true;
-              }
-            }
-            material.needsUpdate = true;
+            // The GLB carries baked surfaces and the unmodified works as
+            // unlit sRGB. Only the annex uses the live room environment.
+            if (material.map) material.map.anisotropy = anisotropy;
+            if (raw instanceof THREE.MeshBasicMaterial) raw.toneMapped = false;
+            else material.envMapIntensity = material.userData.envMapIntensity ?? 1;
           });
           mesh.receiveShadow = true;
           mesh.castShadow =
@@ -5880,6 +5831,50 @@ export function DannyDemoScene({
           if (isFloor) floorObjects.push(object);
         });
         applyAuthoredLightBudget();
+        void floorModule.then((floor) => {
+          if (destroyed || !floor) return;
+          // One pass over both marble fields. The 1 mm offset clears the tile
+          // faces while all navigation remains on the original floor meshes.
+          reflection = floor.createFloorReflection(true, {
+            geometry: new THREE.PlaneGeometry(13.56, 23.62),
+            center: new THREE.Vector3(0, 0.036, 4.15),
+            seamless: true,
+            polished: true,
+          });
+          reflection.name = "Threshold marble reflection";
+          reflection.visible = mode === "walk";
+          reflection.renderOrder = -1;
+          // The oblique near plane can catch the far end of a slab. Keep the
+          // receiver out of its own reflection, including the grouted base.
+          const draw = reflection.onBeforeRender;
+          const target = reflection.getRenderTarget();
+          target.scissorTest = true;
+          const lastCamera = new THREE.Matrix4();
+          const lastProjection = new THREE.Matrix4();
+          let lastWidth = 0;
+          reflection.onBeforeRender = function (...args) {
+            // The main hall is static. Retain the mirror at rest, except when
+            // facing the annex with its animated water or after a GPU reset.
+            const view = args[2];
+            if (view.matrixWorld.elements[10] > 0.75 && view.position.z < 7 &&
+              lastWidth === target.width && lastCamera.equals(view.matrixWorld) &&
+              lastProjection.equals(view.projectionMatrix) && !this.forceUpdate) return;
+            lastWidth = target.width;
+            lastCamera.copy(view.matrixWorld);
+            lastProjection.copy(view.projectionMatrix);
+            target.scissor.set(0, 0, target.width, floor.obsidianReflectionRows(args[2], target.height));
+            const shown = floorObjects.filter(object => object.visible);
+            for (const object of shown) object.visible = false;
+            try {
+              draw.apply(this, args);
+            } finally {
+              for (const object of shown) object.visible = true;
+            }
+          };
+          (reflection.material as THREE.ShaderMaterial).toneMapped = false;
+          sizeReflection();
+          scene.add(reflection);
+        });
         detectedArtworks.forEach(({ object, info }) => {
           const box = new THREE.Box3().setFromObject(object, true);
           if (box.isEmpty()) {
@@ -6238,8 +6233,8 @@ export function DannyDemoScene({
       const width = element.clientWidth;
       const height = element.clientHeight;
       renderer.setSize(width, height, false);
-      camera.aspect = width / Math.max(height, 1);
-      camera.updateProjectionMatrix();
+      frameHall();
+      sizeReflection();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(element);
@@ -6247,12 +6242,14 @@ export function DannyDemoScene({
     const adaptiveDpr = createAdaptiveDpr(renderer, quality, () => {
       trackTelemetry("three_runtime_health", { runtime: "danny", outcome: "quality_downgrade", quality: "low" });
       effectiveQualityTier = "low";
+      sizeReflection();
       applyAuthoredLightBudget();
       element.dataset.quality = "low";
       element.dataset.tourAutoplay = "disabled-low-tier";
     }, () => {
       trackTelemetry("three_runtime_health", { runtime: "danny", outcome: "quality_recovery", quality: "balanced" });
       effectiveQualityTier = "balanced";
+      sizeReflection();
       applyAuthoredLightBudget();
       element.dataset.quality = "balanced";
       delete element.dataset.tourAutoplay;
@@ -6299,6 +6296,7 @@ export function DannyDemoScene({
       )
         resumeInteraction();
       renderer.shadowMap.needsUpdate = true;
+      if (reflection) reflection.forceUpdate = true;
       trackTelemetry("three_runtime_health", {
         runtime: "danny",
         outcome: "context_restored",
@@ -6427,6 +6425,8 @@ export function DannyDemoScene({
         disposeObjectTree(demoModel);
         demoModel = null;
       }
+      reflection?.geometry.dispose();
+      reflection?.dispose();
       artworkHitObjects.forEach((object) => {
         if (object.parent === scene) disposeAndRemove(scene, object);
       });

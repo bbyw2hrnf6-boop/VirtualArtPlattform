@@ -79,7 +79,7 @@ export function pageMetadataPolicy(
     description: "Enter Threshold, the authored Danny Hirsch Arts reference Space presented in LIEUVA.",
     canonical: HOME_CANONICAL,
     robots: "noindex,nofollow",
-    image: `${HOME_CANONICAL}assets/demo/danny-cover.webp`,
+    image: `${HOME_CANONICAL}assets/demo/threshold-front-v3.webp`,
     imageAlt: "Threshold, the Danny Hirsch Arts reference Space",
   };
   if (page === "admin") return {

@@ -90,6 +90,12 @@
   .viewer-caption {
     bottom: calc(112px + env(safe-area-inset-bottom));
   }
+  .viewer--threshold .viewer-caption {
+    width: calc(100% - 208px);
+  }
+  .viewer--threshold .viewer-caption h1 {
+    font-size: clamp(24px, 8vw, 36px);
+  }
   .viewer:has(.visitor-controls.is-touring) .viewer-caption {
     bottom: calc(156px + env(safe-area-inset-bottom));
   }

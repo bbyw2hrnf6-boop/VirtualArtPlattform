@@ -9,6 +9,8 @@ The project owner has confirmed permission to display and distribute the Danny H
 - `public/assets/demo/danny-gallery.glb`
 - `public/assets/demo/danny-gallery-mobile.glb` — a LIEUVA-only mobile derivative of the same model, simplified and recompressed without changing its authored metadata
 - `public/assets/demo/danny-cover.webp`
+- `public/assets/demo/danny-gallery-v3.glb` and `danny-gallery-mobile-v3.glb` retain the corresponding original embedded artwork images. The procedural botanical models, fit-out and lighting are authored for this project in [blender/threshold](./blender/threshold/README.md). Materials use the original model and the existing LIEUVA Nero Marquina and graphite finishes.
+- `public/assets/demo/threshold-front-v3.webp` and `threshold-angle-v3.webp` are CPU ray-traced views of that exhibition. The exploratory synthetic images are excluded from the delivered room and covers.
 - Danny Hirsch artwork embedded in or displayed by the demo model
 
 That permission is specific to their use within this LIEUVA project. It does not automatically grant repository visitors permission to extract, resell, sublicense, train on, or redistribute the artwork or model separately. Contact the project owner and artist for any use outside the LIEUVA demo.

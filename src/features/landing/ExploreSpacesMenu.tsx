@@ -147,7 +147,7 @@ export default function ExploreSpacesMenu({ open, onClose, focusSpaceId }: Explo
           >
             <div className="space-menu-card__visual">
               <img
-                src="./assets/demo/danny-cover.webp"
+                src="./assets/demo/threshold-angle-v3.webp"
                 alt="Threshold room by Danny Hirsch Arts"
                 loading="eager"
                 decoding="async"

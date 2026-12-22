@@ -184,7 +184,7 @@ export default function DannyDemoPage({ onNavigate }: DannyDemoPageProps) {
     setViewMode(value);
   };
   return (
-    <main ref={viewer} className="viewer">
+    <main ref={viewer} className="viewer viewer--threshold">
       <header className="viewer-header">
         <Logo />
         <div className="viewer-header__identity">
@@ -212,6 +212,15 @@ export default function DannyDemoPage({ onNavigate }: DannyDemoPageProps) {
         </div>
       </header>
       <div className="viewer-scene-layer">
+        {(!sceneRequested || sceneUnavailable) && (
+          <img
+            alt=""
+            src="./assets/demo/threshold-front-v3.webp"
+            width="1920"
+            height="1080"
+            style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.64 }}
+          />
+        )}
         {sceneRequested && (
           <>
             <DannyDemoScene

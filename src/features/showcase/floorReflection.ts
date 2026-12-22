@@ -13,7 +13,7 @@ export function obsidianReflectionRows(camera: THREE.Camera, size: number) {
 
 /** One clipped planar pass for the continuous floor. Diffuse transport and
  * contact shadows stay in the Cycles bake; only the moving glossy lobe is added. */
-export function createFloorReflection(compact: boolean, options?: { geometry: THREE.BufferGeometry; center: THREE.Vector3; seamless: boolean; water?: boolean }) {
+export function createFloorReflection(compact: boolean, options?: { geometry: THREE.BufferGeometry; center: THREE.Vector3; seamless: boolean; water?: boolean; polished?: boolean }) {
   const size = compact ? 1024 : 2048;
   const floor = new Reflector(options?.geometry ?? new THREE.PlaneGeometry(33.98, 7.98), {
     textureWidth: size, textureHeight: size, multisample: compact ? 0 : 2,
@@ -24,6 +24,7 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
         color: { value: new THREE.Color(1, 1, 1) },
         seamless: { value: Boolean(options?.seamless) },
         water: { value: Boolean(options?.water) },
+        polished: { value: Boolean(options?.polished) },
         tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() },
         texel: { value: new THREE.Vector2(1 / size, 1 / size) },
       },
@@ -41,6 +42,7 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
         uniform sampler2D tDiffuse;
         uniform bool seamless;
         uniform bool water;
+        uniform bool polished;
         uniform vec2 texel;
         varying vec4 reflectionUv;
         varying vec3 floorWorld;
@@ -63,6 +65,7 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
             light = texture2D(tDiffuse, uv, mix(.6, 1.3, grazing)).rgb;
           } else {
             vec2 radius = texel * mix(2.0, 5.0, grazing) * mix(.8, 1.2, polish);
+            if (polished) radius *= clamp(.00053 / texel.x, .25, .75);
             light = texture2D(tDiffuse, uv).rgb * .28;
             light += texture2D(tDiffuse, uv + vec2(radius.x, 0.0)).rgb * .12;
             light += texture2D(tDiffuse, uv - vec2(radius.x, 0.0)).rgb * .12;
@@ -83,7 +86,9 @@ export function createFloorReflection(compact: boolean, options?: { geometry: TH
             joint = (1. - covered.x) * (1. - covered.y);
           }
           float fresnel = water ? .0204 + .9796 * pow(grazing, 5.0) : (.08 + .65 * pow(grazing, 4.0)) * mix(.94, 1.0, polish);
-          gl_FragColor = vec4(light, fresnel * (water ? 1.0 : joint));
+          // A polished dark stone retains a sharper and brighter grazing reflection.
+          if (polished) fresnel = .19 + .52 * pow(grazing, 3.8);
+          gl_FragColor = vec4(light, fresnel * ((water || polished) ? 1.0 : joint));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

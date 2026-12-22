@@ -306,7 +306,7 @@ function BrandHero({ onExplore }: { onExplore: () => void }) {
       </div>
       <article className="follow-work__exhibition">
         <a className="follow-work__cover" href="#/demo">
-          <img src="./assets/demo/danny-emil-finale-v2.webp" width="1586" height="992" alt="Enter Threshold" loading="lazy" />
+          <img src="./assets/demo/threshold-front-v3.webp" width="1920" height="1080" alt="Enter Threshold" loading="lazy" />
           <span>Featured exhibition</span>
         </a>
         <div className="follow-work__credit">
