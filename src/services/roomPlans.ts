@@ -39,5 +39,13 @@ export async function roomPlans(ownerUid: string, request: Request): Promise<Sav
   );
   const { data } = await manage({ ...request, ownerUid });
   checkOwner();
+  // Keep the rest of My Spaces usable if a response cannot populate the cards.
+  if (!Array.isArray(data?.rooms) || !data.rooms.every(room =>
+    typeof room?.id === 'string' && typeof room.title === 'string' &&
+    Number.isInteger(room.revision) && Number.isFinite(room.updatedAt) &&
+    Array.isArray(room.plan?.walls) && Array.isArray(room.plan.openings) && Array.isArray(room.plan.art) &&
+    [room.plan.width, room.plan.depth, room.plan.height].every(Number.isFinite) &&
+    [...room.plan.openings, ...room.plan.art].every(item => Number.isInteger(item?.wall))
+  )) throw new Error('Invalid Room Lab response');
   return data.rooms;
 }
