@@ -57,6 +57,7 @@ describe("account deletion integration contract", () => {
       deletion.indexOf("async function processAccountAuthentication"),
     );
     expect(accountDocuments).toContain("accountExportJobReference(state.uid)");
+    expect(accountDocuments).toContain("roomPlansReference(state.uid)");
   });
 
   it("fences administrator grants against deletion and refuses active self-deletion", () => {
@@ -207,6 +208,7 @@ describe("account deletion integration contract", () => {
 
   it("fences every account-facing mutation family", () => {
     const mutationCallables = [
+      ["manageMyLieuvaRoomPlans", "checkLieuvaCreatorHandle"],
       ["saveLieuvaCreatorProfile", "setAuraAccountAvatar"],
       ["setAuraAccountAvatar", "setLieuvaCreatorProfileImage"],
       ["setLieuvaCreatorProfileImage", "setLieuvaCreatorProfileCover"],

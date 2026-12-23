@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { AccountSession } from "../../services/accountTypes";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { isVerifiedAccount, type AccountSession } from "../../services/accountTypes";
 import { galleryRepository, type GalleryRecord } from "../../services/galleryRepository";
 import { galleryShareUrl } from "../../services/galleryShareUrl";
 import { loadMyCreatorProfile } from "../../services/creatorProfile";
@@ -32,10 +32,12 @@ import {
 } from "./accountPresentation";
 
 export type AccountRoomFilter = "all" | "live" | "explore" | "hub" | "shared";
+const PrivateRoomPlans = lazy(() => import("./PrivateRoomPlans"));
 
 export default function AccountRooms({ session }: { session: AccountSession }) {
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [rooms, setRooms] = useState<GalleryRecord[]>([]);
+  const [planCount, setPlanCount] = useState(0);
   const [drafts, setDrafts] = useState<StoredGalleryDraft[]>([]);
   const [linkedDrafts, setLinkedDrafts] = useState<StoredGalleryDraft[]>([]);
   const [invites, setInvites] = useState<GalleryInvite[]>([]);
@@ -256,7 +258,7 @@ export default function AccountRooms({ session }: { session: AccountSession }) {
     return sharedRooms.some((sharedRoom) => sharedRoom.id === room.id);
   });
   const roomFilters: { value: AccountRoomFilter; label: string; count: number }[] = [
-    { value: "all", label: "All Spaces", count: rooms.length },
+    { value: "all", label: "All Spaces", count: rooms.length + planCount },
     { value: "live", label: "Live", count: activeRooms.length },
     { value: "explore", label: "In Explore", count: exploreRooms.length },
     { value: "hub", label: "In Hub", count: hubRooms.length },
@@ -272,7 +274,7 @@ export default function AccountRooms({ session }: { session: AccountSession }) {
         </div>
         <div className="account-rooms__heading-actions">
           <a href={hashApplicationUrl("/create", window.location.href)}>+ Create a Space</a>
-          <span><b>{rooms.length}</b> Total Spaces</span>
+          <span><b>{rooms.length + planCount}</b> Total Spaces</span>
         </div>
       </div>
       {status === "ready" && (partial || profilePublic === undefined) && (
@@ -311,6 +313,11 @@ export default function AccountRooms({ session }: { session: AccountSession }) {
           </button>
         ))}
       </div>
+      {roomFilter === "all" && isVerifiedAccount(session) && (
+        <Suspense fallback={null}>
+          <PrivateRoomPlans key={session.uid} uid={session.uid} onCount={setPlanCount} />
+        </Suspense>
+      )}
       {roomFilter === "all" && drafts.length > 0 && (
         <section className="account-local-drafts" aria-labelledby="account-local-drafts-title">
           <div><strong id="account-local-drafts-title">Drafts on this device</strong><span>Private browser storage · not live</span></div>
@@ -485,7 +492,7 @@ export default function AccountRooms({ session }: { session: AccountSession }) {
             </li>;
           })}
         </ul>
-      ) : rooms.length ? (
+      ) : rooms.length || (planCount && roomFilter !== "all") ? (
         <div className="account-project-empty account-project-empty--filter" id="account-room-list" role="status">
           <strong>No Spaces in this view.</strong>
           <p>Choose another filter to see the rest of your Spaces.</p>
@@ -493,7 +500,7 @@ export default function AccountRooms({ session }: { session: AccountSession }) {
         </div>
       ) : (
         <div className="account-project-empty">
-          <strong>Your first Space starts as a private draft.</strong>
+          <strong>No Studio exhibitions published yet.</strong>
           <p>Choose a template, arrange your work, preview it, then publish when it is ready.</p>
           <a href={hashApplicationUrl("/create", window.location.href)}>Create a Space</a>
         </div>

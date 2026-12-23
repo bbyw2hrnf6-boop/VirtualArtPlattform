@@ -1,0 +1,52 @@
+.lab-plans {
+  margin: 14px 0 20px;
+  color: #242521;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.lab-plans header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.lab-plans header strong { font: 24px/1.1 Instrument, serif; }
+.lab-plans header small { padding: 3px 8px; border-radius: 3px; background: #e2e8d9; color: #285543; }
+.lab-plans > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 316px), 1fr)); gap: 8px; }
+.lab-plans article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid #c5c6bd;
+  background: #f7f6f1;
+}
+.lab-plans article a.lab-plan-link {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  padding: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.lab-plans .lab-plan-link svg {
+  width: min(34%, 86px);
+  flex: none;
+  height: 74px;
+  padding: 6px;
+  background: #e9e9e1;
+  stroke: #22241b45;
+  stroke-width: .035;
+}
+.lab-plan-link div { display: grid; min-width: 0; gap: 2px; }
+.lab-plan-link div span { font: 21px/1.12 Instrument, serif; }
+.lab-plans small { color: #575950; font-size: 12px; }
+.lab-plan-link em { margin-top: 3px; font-style: normal; font-weight: 650; }
+.lab-plans button {
+  min-height: 44px;
+  border: 0;
+  padding: 0 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lab-plans article button { color: #883928; }
+.lab-plans button:disabled { opacity: .5; cursor: wait; }
+.lab-plan-link:hover em, .lab-plans button:hover { text-decoration: underline; }

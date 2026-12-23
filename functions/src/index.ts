@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { applyRoomPlanRequest, parseRoomPlanRequest, readRoomPlans } from "./roomPlans.js";
 import {
   acceptsProfilePublication,
   clearInactivePlacements,
@@ -905,6 +906,32 @@ async function accountMediaFootprint(ownerId: string, galleryId: string) {
     };
   });
 }
+
+// Isolate Room Lab drafts from normal profile replacements and public Creator data.
+function roomPlansReference(uid: string) {
+  return db.collection("profiles").doc(uid).collection("private").doc("roomPlans");
+}
+
+export const manageMyLieuvaRoomPlans = onCall(
+  { region: REGION, timeoutSeconds: 30, memory: "256MiB", enforceAppCheck: true },
+  async (request) => {
+    const uid = requireAccount(request.auth);
+    if (!verifiedAccount(request.auth))
+      throw new HttpsError("failed-precondition", "Verify your email to access Room Lab rooms.");
+    const input = parseRoomPlanRequest(request.data, uid);
+    const reference = roomPlansReference(uid);
+    return db.runTransaction(async (transaction) => {
+      await assertAccountMutationAllowedInTransaction(transaction, uid);
+      const current = readRoomPlans((await transaction.get(reference)).data());
+      const rooms = applyRoomPlanRequest(current, input, Date.now());
+      if (input.action !== "list") {
+        if (rooms.length) transaction.set(reference, { rooms });
+        else transaction.delete(reference);
+      }
+      return { rooms };
+    });
+  },
+);
 
 /** Server-authoritative handle availability. The response never exposes a UID
  * or the private Creator mapping. */
@@ -2397,6 +2424,13 @@ async function accountExportOperationalState(uid: string) {
   };
 }
 
+// A user can save a room without ever having edited the main profile document.
+async function accountExportProfile(uid: string) {
+  const [profile, plans] = await db.getAll(db.collection("profiles").doc(uid), roomPlansReference(uid));
+  if (!plans.exists) return profile.data();
+  return { ...profile.data(), roomPlans: plans.get("rooms") };
+}
+
 async function accountExportPage(
   uid: string,
   exportJobId: string,
@@ -2416,10 +2450,12 @@ async function accountExportPage(
       lastSignInAt: user.metadata.lastSignInTime ?? null,
     }, true);
   }
-  if (section === "profile" || section === "newsletter" || section === "publicationUsage") {
-    const collection = section === "profile"
-      ? "profiles"
-      : section === "newsletter" ? "newsletterSubscriptions" : "galleryPublicationQuotas";
+  if (section === "profile") {
+    const profile = await accountExportProfile(uid);
+    return accountExportSingletonPage(section, position, `profiles/${uid}`, profile, profile !== undefined);
+  }
+  if (section === "newsletter" || section === "publicationUsage") {
+    const collection = section === "newsletter" ? "newsletterSubscriptions" : "galleryPublicationQuotas";
     const snapshot = await db.collection(collection).doc(uid).get();
     return accountExportSingletonPage(section, position, snapshot.ref.path, snapshot.data(), snapshot.exists);
   }
@@ -2567,7 +2603,7 @@ export const exportAuraAccountData = onCall(
     const [profile, newsletter, publicationUsage, sharedMemberships, receivedInvites, sentInvites,
       permits, ownedRevisionPermits, uploadedRevisionPermits, unsubscribeTokens, verificationLimit,
       creatorOwner, submittedReports] = await Promise.all([
-      db.collection("profiles").doc(uid).get(),
+      accountExportProfile(uid),
       db.collection("newsletterSubscriptions").doc(uid).get(),
       db.collection("galleryPublicationQuotas").doc(uid).get(),
       email
@@ -2671,7 +2707,7 @@ export const exportAuraAccountData = onCall(
         createdAt: user.metadata.creationTime ?? null,
         lastSignInAt: user.metadata.lastSignInTime ?? null,
       },
-      ...(profile.exists ? { profile: profile.data()! } : {}),
+      ...(profile ? { profile } : {}),
       ...(newsletter.exists ? { newsletter: newsletter.data()! } : {}),
       ...(publicationUsage.exists ? { publicationUsage: publicationUsage.data()! } : {}),
       ownedSpaces,
@@ -3814,6 +3850,7 @@ async function processAccountDocuments(state: AccountDeletionJobState) {
     );
     [
       db.collection("profiles").doc(state.uid),
+      roomPlansReference(state.uid),
       db.collection("newsletterSubscriptions").doc(state.uid),
       db.collection("galleryPublicationQuotas").doc(state.uid),
       db.collection("verificationMailRateLimits").doc(state.uid),

@@ -1,6 +1,8 @@
-export const ROOM_LAB_CEILINGS = Object.freeze({ jsGzip: 24_000, cssGzip: 6_000 });
+// The upgraded daylight and reflection pass and private save dialog share
+// a 2.5 KB allowance. The photo entry must still defer Firebase and Three.
+export const ROOM_LAB_CEILINGS = Object.freeze({ jsGzip: 26_500, cssGzip: 6_000 });
 
-function reachableAssets(manifest, entry) {
+function reachableAssets(manifest, entry, eagerOnly = false) {
   if (!manifest?.[entry]?.isEntry) throw new Error(`Missing Vite entry: ${entry}`);
   const paths = new Set();
   const visited = new Set();
@@ -11,13 +13,19 @@ function reachableAssets(manifest, entry) {
     if (!chunk?.file) throw new Error(`Missing manifest dependency: ${key}`);
     for (const path of [chunk.file, ...(chunk.css ?? []), ...(chunk.assets ?? [])])
       if (/\.(js|css)$/.test(path)) paths.add(path);
-    for (const dependency of [...(chunk.imports ?? []), ...(chunk.dynamicImports ?? [])]) visit(dependency);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+    if (!eagerOnly) for (const dependency of chunk.dynamicImports ?? []) visit(dependency);
   }
   visit(entry);
   return paths;
 }
 
 export function roomLabBudget(manifest, assetByPath) {
+  const eager = reachableAssets(manifest, 'room-lab/index.html', true);
+  for (const chunk of Object.values(manifest)) {
+    if (chunk && eager.has(chunk.file) && ['three', 'firebase', 'roomPlans', 'PrivateRoomPlans'].includes(chunk.name))
+      throw new Error('Room Lab must defer 3D and account services until requested.');
+  }
   // Compare emitted paths, since different chunks can reference the same stylesheet.
   const paths = reachableAssets(manifest, 'room-lab/index.html');
   for (const path of reachableAssets(manifest, 'index.html')) paths.delete(path);

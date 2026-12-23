@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { roomFinish } from '../src/features/gallery/scene/roomFinishes.ts';
+import { waitForSceneTextures } from '../src/features/gallery/scene/sceneReadiness.ts';
+import { downlights, frameQueue, shellKey } from './finish.mjs';
 
 const { PI, min, max, sin, cos, abs } = Math;
 const clamp = (n, low, high) => max(low, min(n, high));
@@ -45,7 +49,7 @@ function edges(c, w, h) {
   }
 }
 
-// Deterministic tiles keep the wood grain and plaster stable between edits.
+// Deterministic local finishes for the first frame and offline editing.
 function makeTiles() {
   let seed = 937;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -56,8 +60,15 @@ function makeTiles() {
       data.data[i + 3] = random() * 10;
     }
     c.putImageData(data, 0, 0);
+    c.globalCompositeOperation = 'destination-over';
+    c.fillStyle = '#ede8dd';
+    c.fillRect(0, 0, 1, 1);
   });
   const oak = raster(2, 2, 640, c => {
+    c.fillStyle = '#b29068';
+    c.fillRect(0, 0, 2, 2);
+    c.translate(2, 0);
+    c.rotate(PI / 2);
     for (let i = 0; i < 10; i++) {
       const y = i * .2, seam = .1 + random() * 1.8;
       c.fillStyle = random() > .5 ? '#e5cbaa16' : '#42271118';
@@ -92,36 +103,81 @@ function makeTiles() {
   return { plaster, oak, sky };
 }
 
-function tile(c, image, metres, w, h) {
-  const repeat = image.width / metres;
-  c.save();
-  c.scale(1 / repeat, 1 / repeat);
-  c.fillStyle = c.createPattern(image, 'repeat');
-  c.fillRect(0, 0, w * repeat, h * repeat);
-  c.restore();
+// Keep Studio's metric UVs, PBR scans, RG relief and roughness. Divide out the
+// swatch mean in linear space so a saved plan keeps its sampled paint colours.
+function surfaces(tiles, compact) {
+  const profile = { wall: 'chalk', floor: 'oak' };
+  const finishes = ['wall', 'floor'].map((role, i) => {
+    const finish = roomFinish(profile, role, compact ? 4 : 8);
+    const mean = new THREE.Color(i ? '#b29068' : '#ede8dd');
+    // WebGL allocates immutable storage on first upload. The larger Studio
+    // scan must have its own texture, even when it arrives after many frames.
+    const fallback = new THREE.CanvasTexture(i ? tiles.oak : tiles.plaster);
+    fallback.wrapS = fallback.wrapT = THREE.RepeatWrapping;
+    fallback.colorSpace = finish.map.colorSpace;
+    fallback.anisotropy = finish.map.anisotropy;
+    fallback.repeat.copy(finish.map.repeat);
+    return { finish, mean, fallback };
+  });
+  function material(shape, width, height, tint, lightMap, floor) {
+    const { finish, mean, fallback } = finishes[Number(floor)];
+    const color = new THREE.Color(tint);
+    color.r /= mean.r;
+    color.g /= mean.g;
+    color.b /= mean.b;
+    const uv = shape.attributes.uv;
+    shape.setAttribute('uv1', uv.clone());
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width, uv.getY(i) * height);
+    lightMap.channel = 1;
+    const surface = new THREE.MeshPhysicalMaterial({
+      ...finish, color, lightMap, lightMapIntensity: 4.25,
+    });
+    // Readiness tracks the original map before the first draw. Both samplers
+    // use the same shader. Keep the local one on failure (1 px error swatch).
+    surface.onBeforeRender = () => {
+      surface.map = finish.map.image?.width > 1 ? finish.map : fallback;
+    };
+    return surface;
+  }
+  function dispose() {
+    for (const { finish, fallback } of finishes) {
+      fallback.dispose();
+      finish.map.dispose();
+      finish.bumpMap.dispose(); // same texture as roughnessMap
+    }
+  }
+  return { material, dispose };
 }
 
-function horizontal(room, tiles, ceiling) {
+// Lighting is a second, normalized UV channel. Keep the colour and relief
+// scans independent, so an enlarged floor retains both its scale and grain.
+function horizontal(room, ceiling) {
   const { width: w, depth: d } = room;
-  return raster(w, d, ceiling ? 512 : 1280, (c, scale) => {
-    c.fillStyle = ceiling ? room.ceiling : room.floor;
-    c.fillRect(0, 0, w, d);
-    if (!ceiling) tile(c, tiles.oak, 2, w, d);
-    tile(c, tiles.plaster, .8, w, d);
-    gradient(c, w, d, [0, 0, w, d], [[0, '#fff4dc24'], [1, '#2d211721']]);
-    glow(c, w * .42, d * .45, w * .63, d * .65, '#fff7d838');
+  return raster(w, d, ceiling ? 512 : 896, (c, scale) => {
+    gradient(c, w, d, [0, 0, w, d], [[0, '#adb2bb'], [1, '#7b7771']]);
+    glow(c, w * .48, d * .45, w * .68, d * .68, '#fff8e44f');
+    for (let i = 0; i < 4; i++) {
+      c.save();
+      c.translate([0, w, w, 0][i], [0, 0, d, d][i]);
+      c.rotate(i * PI / 2);
+      for (const { x, offset } of downlights(room, i)) {
+        const radius = ceiling ? .42 : room.height * .56;
+        glow(c, x, offset, radius, radius, ceiling ? '#fff1cb84' : '#fff3d555');
+      }
+      c.restore();
+    }
     for (const o of room.openings) {
       if (o.kind !== 'window') continue;
       c.save();
       c.translate([0, w, w, 0][o.wall], [0, 0, d, d][o.wall]);
       c.rotate(o.wall * PI / 2);
-      glow(c, o.x, .1, o.width * 1.45, o.height * 2, '#fff5d875');
+      glow(c, o.x, .1, o.width * 1.55, o.height * 2.45, '#e5f6ffaf');
       if (!ceiling) {
         // Project the glazed panes from wall space onto the boards.
         c.transform(1, 0, -.38, 1.05, o.x, 0);
-        c.fillStyle = '#fff7d656';
+        c.fillStyle = '#fff8dabb';
         c.shadowBlur = scale * .055;
-        c.shadowColor = '#fffadc75';
+        c.shadowColor = '#fff6dbbd';
         for (const side of [-1, 1]) {
           c.fillRect(side < 0 ? -.5 * o.width : .036, o.y - o.height / 2, o.width * .5 - .036, o.height);
         }
@@ -132,19 +188,25 @@ function horizontal(room, tiles, ceiling) {
   });
 }
 
-function wallMap(w, h, tint, tiles, photo, openings, art) {
-  return raster(w, h, photo ? 1280 : 896, (c, scale) => {
-    c.fillStyle = tint;
-    c.fillRect(0, 0, w, h);
+function wallMap(w, h, lights, photo, openings) {
+  return raster(w, h, photo ? 1280 : 768, (c, scale) => {
     if (photo) c.drawImage(photo, 0, 0, w, h);
-    else tile(c, tiles.plaster, .82, w, h);
-    gradient(c, w, h, [0, 0, 0, h], [[0, '#4b352721'], [.38, '#fff2db17'], [1, '#331d102f']]);
-    glow(c, w * .4, .44 * h, w * .8, .66 * h, '#ffefc925');
-    edges(c, w, h);
-    for (const o of openings) {
-      if (o.kind === 'window') glow(c, o.x, h - o.y, o.width * 1.45, o.height * 1.5, '#fff7e28c');
+    else {
+      gradient(c, w, h, [0, 0, 0, h], [
+        [0, '#8e8d92'], [.39, '#b7b7b6'], [.85, '#959390'], [1, '#746959'],
+      ]);
+      for (const { x } of lights) {
+        glow(c, x, h * .49, h * .47, h * .67, '#fff4d6a5');
+        glow(c, x, h * .27, h * .29, h * .29, '#ffeed555');
+      }
     }
-    for (const p of [...openings, ...art]) {
+    edges(c, w, h);
+    gradient(c, w, h, [0, 0, 0, .24], [[0, '#180f0680'], [.23, '#251e161a'], [1, '#251e1600']]);
+    gradient(c, w, h, [0, h - .18, 0, h - .09], [[0, '#26191000'], [1, '#26191069']]);
+    for (const o of openings) {
+      if (o.kind === 'window') glow(c, o.x, h - o.y, o.width * 1.65, o.height * 1.7, '#ecf7ffbb');
+    }
+    for (const p of openings) {
       c.shadowColor = '#2c1e19a6';
       c.shadowBlur = scale * .045;
       c.shadowOffsetY = scale * .027;
@@ -175,6 +237,7 @@ function wallFace(w, h, openings) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -184,27 +247,79 @@ function freeCanvas(canvas) {
   canvas.width = canvas.height = 1;
 }
 
-function buildRoom(room, tiles, images, photos) {
-  const { width: w, depth: d, height: h } = room;
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#ede9e1');
-  const sun = new THREE.DirectionalLight('#fff8e8', 1.24);
-  sun.position.set(1, 2, 1.5);
-  scene.add(new THREE.HemisphereLight('#fffef6', '#e7d4be', 2.64), sun);
-  const resources = new Set(), materials = new Map(), maps = [];
+// A single low-resolution projection of the real walls, windows and artworks.
+// The mip pyramid blurs the reflected room under the floor's clear coat.
+// Use RGBA8 even on phones without floating point colour attachments.
+function floorPolish(shape, compact) {
+  const size = compact ? 256 : 512;
+  const mirror = new Reflector(shape, {
+    textureWidth: size, textureHeight: size, multisample: 0, clipBias: .001,
+    shader: {
+      uniforms: {
+        tDiffuse: { value: null }, textureMatrix: { value: null }, color: { value: null },
+      },
+      vertexShader: `
+        uniform mat4 textureMatrix;
+        varying vec4 projected;
+        varying vec3 world;
+        void main() {
+          projected = textureMatrix * vec4(position, 1.);
+          world = (modelMatrix * vec4(position, 1.)).xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        varying vec4 projected;
+        varying vec3 world;
+        void main() {
+          float angle = 1. - clamp(normalize(cameraPosition - world).y, 0., 1.);
+          vec2 uv = projected.xy / projected.w;
+          float grain = sin(world.x * 91. + 2. * sin(world.z * 3.)) * .0011;
+          vec3 light = textureLod(tDiffuse, uv + vec2(grain, 0.), 2.6 + angle).rgb;
+          gl_FragColor = vec4(light, .09 + .42 * pow(angle, 3.5));
+          #include <colorspace_fragment>
+        }`,
+    },
+  });
+  const texture = mirror.getRenderTarget().texture;
+  texture.type = THREE.UnsignedByteType;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  mirror.rotation.x = -PI / 2;
+  mirror.position.y = .001;
+  mirror.material.transparent = true;
+  mirror.material.depthWrite = false;
+  return mirror;
+}
+
+const trim = '#f6f1e7', bronze = '#493e31', brass = '#c9a775';
+
+// Batch the mouldings and window joinery by material within each cutaway
+// group. A separate layer owns the art so a new hang keeps the room intact.
+function layer() {
+  const resources = new Set(), materials = new Map(), maps = [], batches = new Map();
   function use(resource) {
     resources.add(resource);
     return resource;
   }
+  function texture(source, owned = false) {
+    if (owned) maps.push(source);
+    const map = use(new THREE.CanvasTexture(source));
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return map;
+  }
   function finish(source) {
+    if (source.isMaterial) return use(source);
     if (!materials.has(source)) {
       if (typeof source === 'string') {
-        materials.set(source, use(new THREE.MeshLambertMaterial({ color: source })));
+        const metal = source === bronze || source === brass;
+        materials.set(source, use(new THREE.MeshStandardMaterial({
+          color: source, emissive: source, emissiveIntensity: .48,
+          roughness: metal ? .31 : .63, metalness: metal ? .37 : 0,
+        })));
       } else {
-        const map = use(new THREE.CanvasTexture(source));
-        map.colorSpace = THREE.SRGBColorSpace;
-        map.anisotropy = 4;
-        materials.set(source, use(new THREE.MeshBasicMaterial({ map })));
+        materials.set(source, use(new THREE.MeshBasicMaterial({ map: texture(source) })));
       }
     }
     return materials.get(source);
@@ -215,22 +330,94 @@ function buildRoom(room, tiles, images, photos) {
     parent.add(mesh);
     return mesh;
   }
-  const block = new THREE.BoxGeometry();
+  const block = use(new THREE.BoxGeometry());
   function box(parent, x, y, z, width, height, depth, color) {
-    if (width > .0001 && height > .0001) {
-      add(parent, block, color, x, y, z).scale.set(width, height, depth);
-    }
+    if (width <= .0001 || height <= .0001) return;
+    if (!batches.has(parent)) batches.set(parent, new Map());
+    const batch = batches.get(parent);
+    if (!batch.has(color)) batch.set(color, []);
+    batch.get(color).push(new THREE.Matrix4().makeScale(width, height, depth).setPosition(x, y, z));
   }
+  function assemble() {
+    for (const [parent, batch] of batches) for (const [color, transforms] of batch) {
+      const mesh = use(new THREE.InstancedMesh(block, finish(color), transforms.length));
+      transforms.forEach((transform, i) => mesh.setMatrixAt(i, transform));
+      parent.add(mesh);
+    }
+    batches.clear();
+  }
+  function release() {
+    resources.forEach(item => item.dispose());
+    maps.forEach(freeCanvas);
+  }
+  return { use, texture, add, box, assemble, release };
+}
+
+function hang(walls, art, images) {
+  const { add, box, texture, assemble, release } = layer();
+  const groups = walls.map(() => new THREE.Group());
+  art.forEach(({ wall, x, y, width, height, color }, index) => {
+    const group = groups[wall];
+    const pad = min(.029, width * .09, height * .09);
+    // Keep the frame's contact shadow attached as artwork moves or is removed.
+    const shade = raster(width + .36, height + .36, 384, (c, scale) => {
+      c.shadowColor = '#20140fd4';
+      c.shadowBlur = scale * .052;
+      c.shadowOffsetY = scale * .043;
+      c.fillStyle = '#211813';
+      c.fillRect(.18, .18, width, height);
+    });
+    add(group, new THREE.PlaneGeometry(width + .36, height + .36),
+      new THREE.MeshBasicMaterial({ map: texture(shade, true), transparent: true, depthWrite: false }),
+      x, y, .002);
+    box(group, x, y, .026, width, height, .052, bronze);
+    box(group, x, y, .052, width - pad * .8, height - pad * .8, .003, brass);
+    box(group, x, y, .055, width - pad, height - pad, .004, trim);
+    const image = images[index];
+    let a = width - pad * 2, b = height - pad * 2;
+    if (image?.width && image.height) {
+      const scale = min(a / image.width, b / image.height);
+      a = image.width * scale;
+      b = image.height * scale;
+    }
+    const face = add(group, new THREE.PlaneGeometry(a, b), image || color, x, y, .059);
+    if (image) {
+      face.material.map.anisotropy = 2;
+      face.material.transparent = true;
+    }
+  });
+  assemble();
+  groups.forEach((group, i) => walls[i].add(group));
+  return () => {
+    groups.forEach(group => group.removeFromParent());
+    release();
+  };
+}
+
+function buildRoom(room, tiles, finishes, photos, compact) {
+  const { width: w, depth: d, height: h } = room;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#ede9e1');
+  const sun = new THREE.DirectionalLight('#fff8e9', .82);
+  const primary = room.openings.find(o => o.kind === 'window');
+  sun.position.set(.38, 1, -1.05).applyAxisAngle(new THREE.Vector3(0, 1, 0), -(primary?.wall || 0) * PI / 2);
+  scene.add(new THREE.HemisphereLight('#f0f6ff', '#edd4be', .64), sun);
+  const { add, box, texture, use, assemble, release } = layer();
+  const ceiling = new THREE.Group();
+  scene.add(ceiling);
   function slab(top) {
-    const map = horizontal(room, tiles, top);
-    maps.push(map);
-    const mesh = add(scene, new THREE.PlaneGeometry(w, d), map, 0, top ? h : 0, 0);
+    const light = texture(horizontal(room, top), true);
+    if (top) { light.repeat.y = -1; light.offset.y = 1; }
+    const plane = new THREE.PlaneGeometry(w, d);
+    const material = finishes.material(plane, w, d, top ? room.ceiling : room.floor, light, !top);
+    const mesh = add(top ? ceiling : scene, plane, material, 0, top ? h : 0, 0);
     mesh.rotation.x = top ? PI / 2 : -PI / 2;
-    if (top) { mesh.material.map.repeat.y = -1; mesh.material.map.offset.y = 1; }
     return mesh;
   }
-  slab(false);
-  const ceiling = slab(true);
+  const floor = slab(false);
+  const reflection = use(floorPolish(floor.geometry, compact));
+  scene.add(reflection);
+  slab(true);
   box(scene, 0, -.076, 0, w + .08, .15, d + .08, '#ab9481');
   const margin = max(w, d) * .16;
   const shadow = raster(w + margin * 2, d + margin * 2, 448, (c, scale) => {
@@ -239,12 +426,11 @@ function buildRoom(room, tiles, images, photos) {
     c.fillStyle = '#584433';
     c.fillRect(margin, margin, w, d);
   });
-  maps.push(shadow);
-  const base = add(scene, new THREE.PlaneGeometry(w + margin * 2, d + margin * 2), shadow, 0, -.153, 0);
+  const base = add(scene, new THREE.PlaneGeometry(w + margin * 2, d + margin * 2),
+    new THREE.MeshBasicMaterial({ map: texture(shadow, true), transparent: true, depthWrite: false }),
+    0, -.153, 0);
   base.rotation.x = -PI / 2;
-  base.material.transparent = true;
-  base.material.depthWrite = false;
-  const trim = '#faf4e9';
+  const lamp = use(new THREE.MeshBasicMaterial({ color: '#fffae9' }));
   const walls = room.walls.map((color, i) => {
     const group = new THREE.Group();
     scene.add(group);
@@ -252,70 +438,82 @@ function buildRoom(room, tiles, images, photos) {
     group.rotation.y = -i * PI / 2;
     const length = i % 2 ? d : w;
     const holes = room.openings.filter(o => o.wall === i);
-    const art = room.art.filter(o => o.wall === i);
-    const paint = wallMap(length, h, color, tiles, photos[i], holes, art);
-    maps.push(paint);
-    add(group, wallFace(length, h, holes), paint, 0, 0, 0);
+    const lights = downlights(room, i);
+    const shape = wallFace(length, h, holes);
+    const paint = texture(wallMap(length, h, lights, photos[i], holes), true);
+    const surface = photos[i] ? new THREE.MeshBasicMaterial({ map: paint }) :
+      finishes.material(shape, length, h, color, paint, false);
+    add(group, shape, surface, 0, 0, 0);
     box(group, length / 2, h, -.041, length + .08, .02, .09, trim);
+    box(group, length / 2, h - .021, .014, length, .027, .031, bronze);
+    box(group, length / 2, h - .047, .027, length, .028, .055, trim);
     for (const x of [0, length]) box(group, x, h / 2, -.041, .018, h, .09, trim);
+    for (const { x, offset } of lights) {
+      const position = group.localToWorld(new THREE.Vector3(x, h, offset));
+      box(ceiling, position.x, h - .012, position.z, .16, .025, .16, bronze);
+      box(ceiling, position.x, h - .026, position.z, .113, .006, .113, lamp);
+    }
     let from = 0;
+    function skirting(end) {
+      const x = (from + end) / 2;
+      box(group, x, .046, .01, end - from, .08, .021, trim);
+      box(group, x, .09, .012, end - from, .009, .026, trim);
+      box(group, x, .005, .006, end - from, .01, .012, bronze);
+    }
     for (const door of holes.filter(o => o.kind === 'door').sort((a, b) => a.x - b.x)) {
-      const end = door.x - door.width / 2;
-      box(group, (from + end) / 2, .045, .008, end - from, .09, .018, trim);
+      skirting(door.x - door.width / 2);
       from = door.x + door.width / 2;
     }
-    box(group, (from + length) / 2, .045, .008, length - from, .09, .018, trim);
+    skirting(length);
     for (const { x, y, width: a, height: b, kind } of holes) {
       const bottom = y - b / 2;
       for (const dx of [-1, 1]) box(group, x + dx * a / 2, y, -.055, .074, b, .16, trim);
       box(group, x, y + b / 2, -.055, a + .074, .074, .16, trim);
       if (kind === 'window') {
         add(group, new THREE.PlaneGeometry(a, b), tiles.sky, x, y, -.13);
-        box(group, x, y, -.08, .048, b, .054, trim);
+        for (const sign of [-1, 1]) {
+          box(group, x + sign * (a / 2 - .044), y, -.109, .032, b, .036, bronze);
+          box(group, x, y + sign * (b / 2 - .044), -.109, a, .032, .036, bronze);
+        }
+        box(group, x, y, -.08, .048, b, .054, bronze);
         box(group, x, bottom, -.016, a + .13, .047, .25, trim);
+        box(group, x, bottom - .04, .013, a + .1, .035, .031, trim);
       } else {
-        box(group, x, y, -.09, a, b, .046, '#97745a');
-        box(group, x, y, -.062, a * .78, b * .88, .01, '#a48166');
-        box(group, x + a * .37, bottom + b * .46, -.02, .041, .059, .1, '#795e40');
-        box(group, x + a * .37 - .053, bottom + b * .46, .027, .136, .02, .023, '#b3996b');
+        box(group, x, y, -.09, a, b, .046, bronze);
+        box(group, x, y, -.062, a - .084, b - .066, .022, '#a48166');
+        box(group, x + a * .37, bottom + b * .46, -.02, .041, .059, .1, bronze);
+        box(group, x + a * .37 - .053, bottom + b * .46, .027, .136, .02, .023, brass);
       }
     }
-    room.art.forEach((p, index) => {
-      if (p.wall !== i) return;
-      const { x, y, width, height } = p;
-      const pad = min(.024, width * .06, height * .06);
-      box(group, x, y, .026, width, height, .052, '#422f22');
-      box(group, x, y, .052, width - pad, height - pad, .003, trim);
-      const image = images[index];
-      let a = width - pad * 2, b = height - pad * 2;
-      if (image?.width && image.height) {
-        const scale = min(a / image.width, b / image.height);
-        a = image.width * scale;
-        b = image.height * scale;
-      }
-      const face = add(group, new THREE.PlaneGeometry(a, b), image || p.color, x, y, .055);
-      if (image) {
-        face.material.map.anisotropy = 2;
-        face.material.transparent = true;
-      }
-    });
     return group;
   });
-  function release() {
-    resources.forEach(item => item.dispose());
-    maps.forEach(freeCanvas);
-  }
-  return { scene, walls, ceiling, base, release };
+  assemble();
+  let unhang;
+  return {
+    scene, walls, ceiling, floor, base, reflection,
+    updateArt(art, images) {
+      const old = unhang;
+      unhang = hang(walls, art, images);
+      old?.();
+    },
+    release() {
+      unhang?.();
+      release();
+    },
+  };
 }
 
-export function createViewer(canvas, onChange = () => {}) {
+export function createViewer(canvas, onChange = () => {}, { compact = window.matchMedia('(pointer: coarse)').matches } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   const tiles = makeTiles();
+  const finishes = surfaces(tiles, compact);
+  const queue = frameQueue(render);
   const camera = new THREE.PerspectiveCamera(68, 1, .02, 90);
   const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, .05, 140);
   const events = new AbortController();
   const listen = (element, type, fn) => element.addEventListener(type, fn, { signal: events.signal });
-  let room, model, drag, destination, frame = 0, lost = false, disposed = false;
+  let room, model, drag, destination, lost = false, disposed = false;
+  let shell, photos = [], ready = Promise.resolve();
   let overview = false, yaw = 0, pitch = 0, orbit = .61, elevation = .69;
   const oldTouchAction = canvas.style.touchAction;
   const oldTabIndex = canvas.getAttribute('tabindex');
@@ -328,6 +526,7 @@ export function createViewer(canvas, onChange = () => {}) {
     const { width: w, depth: d, height: h } = room;
     model.ceiling.visible = !top;
     model.base.visible = top;
+    model.reflection.visible = !top;
     model.walls.forEach((wall, i) => {
       wall.visible = !top || [cos(orbit), -sin(orbit), -cos(orbit), sin(orbit)][i] >= 0;
     });
@@ -353,10 +552,9 @@ export function createViewer(canvas, onChange = () => {}) {
   }
 
   function schedule() {
-    if (!frame && !lost && model && !disposed) frame = requestAnimationFrame(render);
+    if (!lost && model && !disposed) queue.schedule();
   }
   function render(now) {
-    frame = 0;
     if (lost || disposed || !model) return;
     if (destination) {
       const t = clamp((now - destination.start) / 370, 0, 1);
@@ -395,12 +593,34 @@ export function createViewer(canvas, onChange = () => {}) {
   function update(next, artImages = [], wallImages = next.textures || []) {
     if (disposed) return;
     const previous = model;
-    model = buildRoom(next, tiles, artImages, wallImages);
+    const key = shellKey(next);
+    const rebuild = shell !== key || next.walls.some((_, i) => photos[i] !== wallImages[i]);
+    const current = rebuild ? buildRoom(next, tiles, finishes, wallImages, compact) : previous;
+    try { current.updateArt(next.art, artImages); }
+    catch (error) {
+      if (rebuild) current.release();
+      throw error;
+    }
+    if (rebuild) previous?.release();
+    model = current;
+    shell = key;
+    photos = wallImages.slice();
     room = next;
-    previous?.release();
     destination = null;
-    if (!previous) reset();
-    else place(camera.position);
+    if (!previous) {
+      // The ceiling and walls share plaster. Redraw as each scan arrives,
+      // even if the other stalls. A capture only waits briefly for both.
+      ready = new Promise(resolve => {
+        const timer = setTimeout(resolve, 2700);
+        Promise.all([model.floor, model.ceiling].map(part =>
+          waitForSceneTextures(part, events.signal).then(schedule, schedule)
+        )).then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      reset();
+    } else place(camera.position);
     schedule();
   }
   function mode(name) {
@@ -509,6 +729,7 @@ export function createViewer(canvas, onChange = () => {}) {
   listen(canvas, 'webglcontextlost', e => {
     e.preventDefault();
     lost = true;
+    queue.cancel();
     destination = drag = null;
     onChange('lost');
   });
@@ -520,20 +741,23 @@ export function createViewer(canvas, onChange = () => {}) {
   const observer = new ResizeObserver(schedule);
   observer.observe(canvas);
   listen(window, 'resize', schedule);
+  listen(document, 'visibilitychange', schedule);
 
   function dispose() {
     if (disposed) return;
     disposed = true;
-    cancelAnimationFrame(frame);
+    queue.cancel();
     observer.disconnect();
     events.abort();
     model?.release();
+    finishes.dispose();
     Object.values(tiles).forEach(freeCanvas);
     room = model = null;
+    photos = [];
     renderer.dispose();
     canvas.style.touchAction = oldTouchAction;
     if (oldTabIndex === null) canvas.removeAttribute('tabindex');
     else canvas.setAttribute('tabindex', oldTabIndex);
   }
-  return { update, mode, reset, move, snapshot, dispose };
+  return { update, mode, reset, move, snapshot, dispose, get ready() { return ready; } };
 }

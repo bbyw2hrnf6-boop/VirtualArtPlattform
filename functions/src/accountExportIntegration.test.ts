@@ -32,6 +32,19 @@ describe("managed account export integration", () => {
     expect(clientSource).not.toContain('"exportAuraAccountData"');
   });
 
+  it("includes private room drafts even for an account with no main profile", () => {
+    const profile = functionsSource.slice(functionsSource.indexOf("async function accountExportProfile"),
+      functionsSource.indexOf("async function accountExportPage"));
+    expect(profile).toContain("roomPlansReference(uid)");
+    expect(profile).toContain('roomPlans: plans.get("rooms")');
+    const managed = functionsSource.slice(functionsSource.indexOf('if (section === "profile")'),
+      functionsSource.indexOf('if (section === "ownedSpaceManifests")'));
+    expect(managed).toContain("const profile = await accountExportProfile(uid)");
+    expect(managed).toContain("profile !== undefined");
+    const legacy = exportedBlock("exportAuraAccountData", "function accountExportStateForRequest");
+    expect(legacy).toContain("accountExportProfile(uid)");
+  });
+
   it("resumes owned partitions with legacy Firestore document IDs", () => {
     expect(functionsSource).toContain(
       "const galleryId = parsePersistedGalleryDocumentId(position[0]);",

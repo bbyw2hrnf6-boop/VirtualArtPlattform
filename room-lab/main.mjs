@@ -3,10 +3,16 @@ import sample from '../blender/room-lab/sample.json';
 import { parseDimensions, estimateRoom } from './measure.mjs';
 import { dimensions, faces, problem, projected, resize, round, span } from './plan.mjs';
 import { captures, thumbnail } from './photos.mjs';
+import { profileControls } from './profile.mjs';
 
 const $ = id => document.getElementById(id);
 const create = (tag, text) => Object.assign(document.createElement(tag), { textContent:text });
-const pause = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+// Safari may suspend animation frames when the preview is behind another window.
+const pause = () => new Promise(resolve => {
+  const done = () => { clearTimeout(timer); cancelAnimationFrame(frame); resolve(); };
+  const timer = setTimeout(done,250);
+  let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(done); });
+});
 function notice(message) {
   $('notice').textContent = message;
   $('notice').hidden = !message;
@@ -127,7 +133,8 @@ function scaleView(fresh = false) {
   const marked = usePhotos && shots.data().some(s => s?.aspect);
   $('texture').disabled = !marked;
   if (!marked) $('texture').checked = false;
-  $('textureHelp').textContent = marked ? 'Use the straightened photos as flat surfaces in this tab. The saved plan uses colours.' :
+  $('textureHelp').textContent = !usePhotos ? 'The plan uses Studio finishes. You can add wall photos in Photos.' :
+    marked ? 'Use the straightened photos as flat surfaces in this tab. The saved plan uses colours.' :
     'No clear wall edges found. Try a wider view or tap four corners on a wall photo.';
   const hints = $('suggestions');
   const checked = fresh ? [] : [...hints.querySelectorAll(':checked')].map(i=>i.value);
@@ -164,11 +171,12 @@ $('restore').onclick = () => {
   specified = Object.fromEntries(dimensions.map(k=>[k,room[k]]));
   notice(''); scaleView();
 };
-function load(plan) {
+function load(plan,record) {
   const error = problem(plan);
   if (error) return notice(error);
   if ((room || shots.data().some(Boolean)) && !confirm('Switch plans? Current measurements and decorations will be replaced.')) return;
   room = plan;
+  profile.link(record);
   artImages = plan.art.map(()=>null);
   wallImages = []; picked = null;
   $('hang').textContent = 'Choose art';
@@ -177,6 +185,12 @@ function load(plan) {
   $('prompt').value = '';
   $('texture').checked = false;
   toScale();
+  if (record) {
+    // Keep imported millimetre precision when the editor first opens the room.
+    Object.assign(estimate,specified);
+    for (const k of dimensions) controls[k].input.value = plan[k];
+    enter();
+  }
 }
 $('sample').onclick = () => load(sample);
 $('open').onclick = () => $('plan').click();
@@ -193,8 +207,9 @@ function update(next,images=artImages) {
   if (error) return error;
   viewer?.update(next,images,wallImages);
   room = next; artImages = images;
+  profile.reflect();
   $('proofs').replaceChildren();
-  $('summary').textContent = `${room.width} × ${room.depth} × ${room.height} m · ${round(room.width*room.depth)} m² · Local preview`;
+  $('summary').textContent = `${room.width} × ${room.depth} × ${room.height} m · ${round(room.width*room.depth)} m²`;
   $('items').replaceChildren();
   for (const key of ['art','openings']) room[key].forEach((o,i) => {
     const line = create('div',`${faces[o.wall]} · ${o.kind || 'Artwork'} · ${o.width} × ${o.height} m`);
@@ -327,6 +342,7 @@ $('render').onclick = async () => {
   $('proofs').replaceChildren();
   try {
     const start = room;
+    await viewer.ready;
     for (const [i,name] of ['Front','Reverse','Overview'].entries()) {
       $('render').textContent = 'Rendering '+(i+1)+' / 3…';
       await pause();
@@ -358,3 +374,4 @@ async function save(share) {
 }
 $('save').onclick = () => save(false);
 $('share').onclick = () => save(true);
+const profile = profileControls(() => room,record => load(record.plan,record));

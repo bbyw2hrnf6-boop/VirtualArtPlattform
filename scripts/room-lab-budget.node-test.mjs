@@ -22,11 +22,16 @@ test('Room Lab counts exclusive lazy assets once and leaves shared Studio JS and
   const lab = roomLabBudget(manifest, assets);
   assert.deepEqual(lab, { paths: new Set(['lab.js', 'scan.js', 'lab.css']), jsGzip: 24_000, cssGzip: 6_000 });
   assert.deepEqual(performanceBudgetOverages(lab, ROOM_LAB_CEILINGS), []);
-  const over = new Map(assets).set('scan.js', { gzip: 4_001 }).set('lab.css', { gzip: 6_001 });
+  const over = new Map(assets).set('scan.js', { gzip: 6_501 }).set('lab.css', { gzip: 6_001 });
   assert.deepEqual(performanceBudgetOverages(roomLabBudget(manifest, over), ROOM_LAB_CEILINGS), [
-    { key: 'jsGzip', actual: 24_001, limit: 24_000 },
+    { key: 'jsGzip', actual: 26_501, limit: 26_500 },
     { key: 'cssGzip', actual: 6_001, limit: 6_000 },
   ]);
+});
+
+test('Room Lab never preloads account services or the 3D runtime when taking photos', () => {
+  for (const name of ['firebase','three','roomPlans','PrivateRoomPlans'])
+    assert.throws(() => roomLabBudget({ ...manifest, shared: { name, file: 'shared.js' } }, assets), /must defer/);
 });
 
 test('incomplete manifest graphs and unmeasured Room Lab files fail closed', () => {

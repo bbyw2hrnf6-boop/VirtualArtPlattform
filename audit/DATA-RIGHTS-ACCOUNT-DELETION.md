@@ -17,6 +17,7 @@ This evidence records the product-side implementation only. No production data w
 | --- | --- | --- | --- |
 | Firebase Auth user | Login identity, providers, verification, Auth metadata | Auth `uid` | Export selected metadata; delete last via Admin Auth |
 | `profiles/{uid}` | Display name, nickname, avatar path | document ID/`uid` | Export; delete |
+| `profiles/{uid}/private/roomPlans` | Private Room Lab names, dimensions, colours, openings, artwork positions and revision metadata. No images or prompts | verified owner UID via callable | Include `profile.roomPlans` in both export paths, even without a parent profile. Delete in `account-documents` |
 | `profiles/{uid}/avatar.webp` | Profile image | Storage owner prefix | Export reference through profile; delete prefix |
 | `newsletterSubscriptions/{uid}` | Consent/status/source/version | document ID/`uid` | Export; delete |
 | `newsletterUnsubscribeTokens/*` | One-time unsubscribe security record | `uid` | Export count only; delete matching records; never export token/hash |

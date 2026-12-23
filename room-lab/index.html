@@ -10,7 +10,7 @@
 </head>
 <body>
 <header><a id="back" href="../#/create" aria-label="Return to Studio">← Studio</a>
-  <b>LIEUVA</b><span class="tag">Lab 01</span></header>
+  <b>LIEUVA</b><a id="mySpaces" href="../?accountSection=rooms#/account" target="_blank" rel="noopener">My Spaces ↗</a></header>
 <main>
   <nav aria-label="Room steps">
     <button data-step="0" aria-current="step">01　Photos</button>
@@ -130,6 +130,10 @@
         <div id="proofs" class="row"></div>
       </div>
       <div class="panel">
+        <div id="profileBar">
+          <button id="profile" class="dark" aria-haspopup="dialog">Save to profile</button>
+          <p id="saved" role="status" class="small"></p>
+        </div>
         <details open><summary>Decorate &amp; edit</summary>
           <div id="items"></div>
           <div class="row">
@@ -142,19 +146,34 @@
           <button id="add" class="dark">Place artwork</button>
         </details>
         <button id="render" class="primary">Render 3 views</button>
-        <button id="save">Save room plan</button>
+        <button id="save">Download plan (.json)</button>
         <details><summary>Render with Blender on Mac</summary>
           <p>On a Mac with Blender and Python 3, unzip the companion and start RoomLab.command. Choose a private folder accessible on both devices, such as iCloud Drive. Leave it running.</p>
           <a class="button" download href="./LIEUVA-Blender.zip">Download Mac companion ↓</a>
           <p>Save the Room-…json plan to that folder. Blender creates two renders, a .blend and a GLB on the Mac. Open the output folder in Files to see them. See README for setup.</p>
           <button id="share">Send plan to Files</button>
         </details>
-        <p class="small">Temporary experiment. The plan saves sizes, colours and placements only. Photos and artwork images stay in this tab. Closing it clears them. No Studio draft is changed.</p>
+        <p class="small">Plans keep sizes, colours and placements. Photos and artwork images stay in this tab. Closing it clears them. No Studio draft is changed.</p>
         <button class="link" data-step="1">← Edit room</button>
       </div>
     </div>
   </section>
 </main>
+<dialog id="profileDialog" aria-labelledby="profileHeading">
+  <form id="profileForm">
+    <span class="tag">Private · My Spaces</span>
+    <h2 id="profileHeading">Save to profile</h2>
+    <p id="profileStatus" role="status"></p>
+    <div id="profileFields" hidden>
+      <label>Room name<input id="roomTitle" maxlength="70" autocomplete="off" placeholder="My room"></label>
+      <p class="small">Only you can open this plan. It keeps dimensions, finishes, doors, windows and artwork positions. Photos, art files and your description stay on this device. Art reopens as colour swatches.</p>
+    </div>
+    <a class="button" id="login" target="_blank" rel="noopener" href="../?accountSection=rooms#/account" hidden>Open LIEUVA account ↗</a>
+    <button class="primary" id="commitRoom" type="submit">Save privately</button>
+    <button id="copyRoom" type="button" hidden>Save as a new room</button>
+    <button class="link" id="cancelRoom" type="button">Cancel</button>
+  </form>
+</dialog>
 <dialog id="captureDialog" aria-label="Photograph your room">
   <video id="liveCamera" muted playsinline autoplay></video>
   <div class="cameraTop"><b id="capturedCount" aria-live="polite">0 / 8</b><button id="closeCamera">Cancel</button></div>

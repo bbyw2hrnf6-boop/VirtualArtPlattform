@@ -12,6 +12,10 @@ test('Room Lab turns a local phone photo into three views and a private, editabl
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (/INVALID_VALUE|INVALID_OPERATION|WebGL.*(?:texSubImage|texImage)/i.test(message.text()))
+      errors.push(message.text());
+  });
   await page.goto('/room-lab/');
   await expect(page.locator('#camera')).toHaveAttribute('capture', 'environment');
   await expect(page.locator('#files')).toHaveAttribute('multiple', '');
@@ -20,12 +24,23 @@ test('Room Lab turns a local phone photo into three views and a private, editabl
   // dependencies from this origin are allowed. Block any upload before it leaves.
   const origin = new URL(page.url()).origin;
   const unexpected: string[] = [];
+  const materials = new Set<string>();
+  let releaseTextures!: () => void;
+  const firstFrame = new Promise<void>(resolve => { releaseTextures = resolve; });
   page.on('websocket', () => unexpected.push('WebSocket'));
-  await page.route(/^https?:/, route => {
+  await page.route(/^https?:/, async route => {
     const request = route.request();
     const url = new URL(request.url());
+    const material = ['/assets/materials/aura-chalk-plaster-v5.webp',
+      '/assets/materials/premium-v3/natural-oak.webp'].includes(url.pathname);
     if (request.method() === 'GET' && url.origin === origin && !url.search &&
-        /\.(m?js|css|woff2)$/.test(url.pathname)) return route.continue();
+        (material || /\.(m?js|css|woff2)$/.test(url.pathname))) {
+      if (material) {
+        materials.add(url.pathname);
+        await firstFrame;
+      }
+      return route.continue();
+    }
     unexpected.push(`${request.method()} ${request.resourceType()}`);
     return route.abort();
   });
@@ -41,6 +56,8 @@ test('Room Lab turns a local phone photo into three views and a private, editabl
   const scene = page.locator('#scene');
   await expect(scene).toBeVisible();
   await scene.tap();
+  releaseTextures();
+  await expect.poll(() => materials.size).toBe(2);
   await page.locator('#overview').tap();
   await expect(page.locator('#overview')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#walk').tap();

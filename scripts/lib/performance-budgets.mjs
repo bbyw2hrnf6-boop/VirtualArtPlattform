@@ -39,11 +39,14 @@ export const PERFORMANCE_RELEASE_CEILINGS = Object.freeze({
   // Studio handoff, Hub posts with reviewed attachments and separately lazy
   // account settings and room manager: +13 KiB aggregate JS. The public entry,
   // largest lazy chunk and Studio asset limits stay fixed.
-  jsGzip: 645_920,
+  // My Spaces and Hub share a lazy Room Lab list, plan preview and account
+  // adapter. Together with the new shared Studio finishes chunk the production
+  // build adds 3.5 KB. Bound this to 4 KiB JS and 640 B CSS, no entry increase.
+  jsGzip: 650_016,
   // Current verified aggregate is 58,501 B after the showcase CSS build.
   // Ten bytes of headroom avoid a one-byte release failure; target stays fixed.
   // Hub, profile editor and sharing states: +2 KiB aggregate CSS.
-  cssGzip: 60_558,
+  cssGzip: 61_198,
   largestLazyGzip: 195_000,
   entryGzip: 123_000,
   entryCssGzip: 32_500,

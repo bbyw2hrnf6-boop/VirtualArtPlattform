@@ -46,7 +46,7 @@ function AccountDataRights({
       <article className="account-data-card">
         <div>
           <strong>Download account data</strong>
-          <p>Exports your profile, newsletter preference, owned Space manifests, revision/media references, roles, invitations, and account-linked drafts stored in this browser.</p>
+          <p>Exports your profile, private Room Lab plans, newsletter preference, owned Space manifests, revision/media references, roles, invitations, and account-linked drafts stored in this browser.</p>
         </div>
         <button type="button" disabled={busy} onClick={onExport}>{busy ? "Preparing…" : "Download JSONL"}</button>
         <small>This is a resumable traversal, not one instant snapshot: activity during the export may appear in a later section, and the file records its start time. Media stays in Storage and is represented by paths and metadata. Large exports require a browser that supports streaming a file to disk; the fallback is capped at 64 MiB.</small>
@@ -54,7 +54,7 @@ function AccountDataRights({
       <article className="account-data-card account-data-card--danger">
         <div>
           <strong>Delete account permanently</strong>
-          <p>Deletes Spaces you own, all published revisions and media, profile/avatar, invitations, newsletter state, and your sign-in. Roles in Spaces owned by others are removed; those Spaces are not deleted.</p>
+          <p>Deletes your private Room Lab plans, owned Spaces, all published revisions and media, profile/avatar, invitations, newsletter state, and your sign-in. Roles in Spaces owned by others are removed; those Spaces are not deleted.</p>
         </div>
         {!confirming ? (
           <button type="button" className="is-danger" disabled={busy} onClick={() => setConfirming(true)}>Start deletion</button>

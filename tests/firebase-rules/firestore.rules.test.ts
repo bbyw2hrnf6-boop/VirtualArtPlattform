@@ -628,6 +628,16 @@ describe("Firestore authorization matrix", () => {
     );
   });
 
+  it("keeps Room Lab plans behind the account callable even for the owner", async () => {
+    const contexts = authContexts(environment);
+    for (const context of [contexts.owner, contexts.outsider, contexts.signedAnonymous]) {
+      const plans = doc(context.firestore(), `profiles/${USER_IDS.owner}/private/roomPlans`);
+      await assertFails(getDoc(plans));
+      await assertFails(setDoc(plans, { rooms: [] }));
+      await assertFails(deleteDoc(plans));
+    }
+  });
+
   it("allows only verified owners to write exact private profiles", async () => {
     const contexts = authContexts(environment);
     const profile = (uid: string, overrides: Partial<DocumentData> = {}) => ({

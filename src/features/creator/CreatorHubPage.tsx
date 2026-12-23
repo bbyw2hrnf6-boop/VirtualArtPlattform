@@ -1,10 +1,10 @@
-import { useCallback, useEffectEvent, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffectEvent, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { EmojiPicker } from "../../components/EmojiPicker";
 import { insertEmojiAtSelection } from "../../components/emojiInsertion";
 import { Logo } from "../../components/Logo";
 import { AccountButton } from "../account/AccountDialog";
 import { accountSectionUrl } from "../account/accountPresentation";
-import type { AccountSession } from "../../services/accountTypes";
+import { isVerifiedAccount, type AccountSession } from "../../services/accountTypes";
 import { discoverCoverSource, galleryRepository, type GalleryRecord } from "../../services/galleryRepository";
 import {
   CREATOR_PROFILE_UPDATED_EVENT,
@@ -44,6 +44,8 @@ import "./creatorHub.css";
 import "./creatorHubMobile.css";
 import { HubRoom } from "./HubRoom";
 import { hubLaunch, selectedRoomFirst, spaceAttachment, spaceShareMode, visibleWorks } from "./hubSpace";
+
+const PrivateRoomPlans = lazy(() => import("../account/PrivateRoomPlans"));
 
 function relativeDate(value: string) {
   const elapsed = Date.now() - new Date(value).getTime();
@@ -996,6 +998,11 @@ export default function CreatorHubPage({
                 ))}</div> : <p>{mySpacesStatus === "error" ? "Spaces could not sync. Retry from your Account." : mySpacesStatus === "loading" ? "Syncing your Spaces…" : signedIn ? "Published Spaces from this account appear here." : "Sign in to return to your published Spaces."}</p>}
                 {mySpaces.length > 4 && <button className="hub-comment-more" type="button" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${mySpaces.length} Spaces`}</button>}
                 {mySpacesStatus === "error" && <button className="hub-comment-more" type="button" onClick={() => setProfileRefresh((n) => n + 1)}>Retry Spaces</button>}
+                {isVerifiedAccount(session) && (
+                  <Suspense fallback={null}>
+                    <PrivateRoomPlans key={sessionUid} uid={sessionUid} compact />
+                  </Suspense>
+                )}
               </section>
 
               <section className="creator-hub__profile-card" id="creator-profile" aria-labelledby="creator-profile-title">

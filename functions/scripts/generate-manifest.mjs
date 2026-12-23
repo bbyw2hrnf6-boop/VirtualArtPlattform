@@ -48,6 +48,7 @@ export const EXPECTED_RELEASE_ENDPOINTS = Object.freeze([
   'manageLieuvaCreatorBlock',
   'manageLieuvaCreatorFollow',
   'manageLieuvaCreatorPostInteraction',
+  'manageMyLieuvaRoomPlans',
   'markMyLieuvaCreatorNotificationsRead',
   'purgeAuraGallery',
   'recordLieuvaTelemetry',

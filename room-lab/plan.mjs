@@ -6,8 +6,11 @@ export const round = n => Math.round(n * 1000) / 1000;
 
 const number = (n, low, high) => Number.isFinite(n) && n >= low && n <= high;
 const colour = s => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
-const has = (obj, keys) => obj && typeof obj === 'object' &&
-  Object.keys(obj).sort().join(' ') === keys.split(' ').sort().join(' ');
+const has = (obj, keys) => {
+  const required = keys.split(' ');
+  return obj && typeof obj === 'object' && !Array.isArray(obj) &&
+    Object.keys(obj).length === required.length && required.every(key => Object.hasOwn(obj,key));
+};
 
 export function problem(r) {
   if (!has(r, 'version width depth height walls floor ceiling openings art') || r.version !== 1 ||
@@ -42,6 +45,8 @@ export function projected(hint, r, wall) {
 }
 
 export function resize(r, next) {
+  if (dimensions.every(k => r[k] === next[k]))
+    return { ...r, ...next, art: [...r.art], openings: [...r.openings] };
   // Rescale centers with the wall, preserving the physical size of each work.
   const scale = o => ({ ...o, x: round(o.x * span(next, o.wall) / span(r, o.wall)),
     y: o.kind === 'door' ? o.height / 2 : round(o.y * next.height / r.height) });
