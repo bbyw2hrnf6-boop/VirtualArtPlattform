@@ -8,6 +8,8 @@ LIEUVA uses Anonymous, Email/Password, and Google Authentication; Firestore for 
 
 ## Services
 
+Hosting permits same-origin video capture on the Room Lab document only. Check the effective `Permissions-Policy` on `/room-lab/` and `/room-lab/index.html` after deployment. Camera access stays disabled on `/`, and microphone and location remain disabled throughout. Image analysis runs in the tab.
+
 | Service | Purpose |
 | --- | --- |
 | Authentication | Guest identity plus Email/Password and Google accounts |

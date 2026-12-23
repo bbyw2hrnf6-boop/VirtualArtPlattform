@@ -121,14 +121,14 @@ function scaleView(fresh = false) {
   paints.forEach((input,i) => input.value = [...estimate.walls,estimate.floor,estimate.ceiling][i]);
   floorPlan(estimate);
   $('basis').textContent = Object.values(estimate.sources).includes('default') ?
-    'Some values are defaults. Enter a real measurement and mark adjacent walls, or type all three sizes.' :
+    'Some values are defaults. Enter a known measurement. Fill in any remaining defaults.' :
     Object.keys(specified).length < 3 ? 'Photo proportions are approximate. Check each length before placing art.' :
     'The outline uses your measurements. Select any swatch to change its colour.';
   const marked = usePhotos && shots.data().some(s => s?.aspect);
   $('texture').disabled = !marked;
   if (!marked) $('texture').checked = false;
   $('textureHelp').textContent = marked ? 'Use the straightened photos as flat surfaces in this tab. The saved plan uses colours.' :
-    'To enable this, open a wall photo and tap its four corners in order.';
+    'No clear wall edges found. Try a wider view or tap four corners on a wall photo.';
   const hints = $('suggestions');
   const checked = fresh ? [] : [...hints.querySelectorAll(':checked')].map(i=>i.value);
   hints.replaceChildren();

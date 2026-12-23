@@ -19,11 +19,11 @@
   </nav>
   <p id="notice" role="status" hidden></p>
   <section id="photos">
-    <div class="heading"><h1 tabindex="-1">Room <i>Lab</i></h1><p>Turn photos of a rectangular room into a space you can walk through. Your images stay in this tab.</p></div>
+    <div class="heading"><h1 tabindex="-1">Room <i>Lab</i></h1><p>Take up to eight overlapping photos. Room Lab sorts them into a walkable room on this device.</p></div>
     <div class="grid">
       <div>
         <div class="stage">
-          <svg id="guide" viewBox="0 0 480 320" role="img" aria-label="Facing the selected wall">
+          <svg id="guide" viewBox="0 0 480 320" role="img" aria-label="Photograph the room in one continuous turn">
             <defs>
               <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".7" fill="#82897c"/></pattern>
               <pattern id="boards" width="25" height="25" patternTransform="matrix(1 .47 -1 .47 0 0)" patternUnits="userSpaceOnUse"><path d="M25 0 H0 V25" fill="none" stroke="#969b8b" stroke-width="1"/></pattern>
@@ -40,33 +40,51 @@
               </g>
               <path d="M42 190v8l196 92 200-94v-8M238 282v8"/>
             </g>
-            <g id="arrow" fill="#d9ff43"><path d="M240 191 204 133 276 133Z" opacity=".22"/><path d="M232 196 240 177 248 196 240 192Z"/></g>
+            <g fill="#d9ff43" stroke="#d9ff43">
+              <ellipse cx="240" cy="189" rx="100" ry="47" fill="none" stroke-width="2" stroke-dasharray="4 4"/>
+              <circle cx="140" cy="189" r="5"/><circle cx="169" cy="156" r="5"/>
+              <circle cx="240" cy="142" r="5"/><circle cx="311" cy="156" r="5"/>
+              <circle cx="340" cy="189" r="5"/><circle cx="311" cy="222" r="5"/>
+              <circle cx="240" cy="236" r="5"/><circle cx="169" cy="222" r="5"/>
+              <path d="M228 202 240 172 252 202 240 197Z"/>
+              <path d="M277 140 291 148 275 152Z"/>
+            </g>
           </svg>
           <div id="frame" hidden><canvas id="photo"></canvas></div>
           <span id="counter"></span>
         </div>
         <div id="markTools" hidden>
           <p id="markHelp"></p>
-          <div class="row"><button id="undo">Undo point</button><button id="remove">Remove photo</button><button id="nextShot" class="dark">Next shot</button></div>
+          <div class="row"><button id="undo">Undo point</button><button id="redraw">Redraw wall</button><button id="remove">Remove photo</button></div>
         </div>
       </div>
       <div class="panel">
-        <h2 id="face"></h2>
-        <p id="instruction"></p>
+        <h2 id="face">One turn, eight photos</h2>
+        <p id="instruction">Start facing any wall. Turn right a little after every shot. Keep a little of the previous view in frame, including the floor and ceiling.</p>
         <div class="row">
-          <button id="snap" class="dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Take photo</button>
-          <button id="pick">Choose files</button>
+          <button id="snap" class="dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Start camera</button>
+          <button id="pick">Choose photos</button>
         </div>
         <input hidden id="camera" type="file" capture="environment" accept="image/*">
         <input hidden id="files" type="file" multiple accept="image/*">
-        <div class="strip"><b>Walls · clockwise</b><span id="count"></span></div>
-        <div id="walls" class="shots"></div>
-        <div class="strip"><b>Corners</b><span>Optional</span></div>
-        <div id="corners" class="shots"></div>
-        <details><summary>How to photograph your room</summary>
-          <p>Start opposite the front wall. Face it squarely at eye level, then turn clockwise for right, back and left. Keep all four corners visible. Use landscape, 1× and even daylight. Avoid people, mirrors and strong backlight.</p>
-          <p>For more floor and ceiling samples add four diagonal views. Select a wall photo and tap its four corners for proportions. Measure at least one length. Four walls plus four corners is our test protocol for a rough shell, not a precision scan.</p>
-          <p>Pick files in shot order. Additional photos fill empty slots. To retake a shot, select it and remove it first. A single photo is enough to start. Unseen walls use an average colour. Furniture stays flat in photos.</p>
+        <div id="statusLine" class="strip"><span id="count" aria-live="polite">0 of 8 photos</span><button id="native" class="link">Single photo</button></div>
+        <div id="progress" aria-hidden="true"></div>
+        <div id="layout" hidden>
+          <div class="strip"><b>Walls</b><span>Clockwise from front</span></div>
+          <div id="walls" class="shots"></div>
+          <div class="strip"><b>Connecting views</b><span>Between walls</span></div>
+          <div id="corners" class="shots"></div>
+          <p id="quality" class="small" role="status"></p>
+          <details id="corrections"><summary>Adjust the order</summary>
+            <p>Tap the photo you want to move above. Choose its new position. If occupied, the two photos will swap.</p>
+            <div class="row"><label>Move selected photo to<select id="position"></select></label><button id="swap">Move photo</button></div>
+            <button id="sort">Sort automatically again</button>
+          </details>
+        </div>
+        <details><summary>How to get the best match</summary>
+          <p>Use 1× in landscape. Stand near the centre, hold your phone level and take one lap. Try one photo every 45°. Include the join between neighbouring walls. Use even light and avoid mirrors, moving people and zoom.</p>
+          <p>Choose photos together or use the camera. We look for matching details, colours and wall edges. The first wall we find becomes the front. If the views look alike, shot order helps us place them.</p>
+          <p>Room Lab estimates a rectangular shell. Enter at least one real measurement. Check proposed wall outlines and openings if needed. Furniture in photos stays flat.</p>
         </details>
         <button id="scale" class="primary">Set dimensions　→</button>
         <div class="row"><button id="sample" class="link">Try a sample</button><button id="open" class="link">Open plan</button></div>
@@ -75,7 +93,7 @@
     </div>
   </section>
   <section id="scaleStep" hidden>
-    <div class="heading"><h1 tabindex="-1">Set the <i>scale</i></h1><p>A known length anchors your wall marks. Enter all three dimensions for the closest match.</p></div>
+    <div class="heading"><h1 tabindex="-1">Set the <i>scale</i></h1><p>A known length anchors the wall estimates. Enter all three dimensions for the closest match.</p></div>
     <div class="grid">
       <div>
         <div class="stage"><svg id="draft" viewBox="0 0 480 320" role="img" aria-label="Measured floor plan"></svg></div>
@@ -89,7 +107,7 @@
         <button id="read">Apply measurements</button>
         <div id="dims" class="row"></div>
         <div class="row"><button id="clear" class="link">Use photo estimates</button><button id="restore" class="link">Restore last size</button></div>
-        <label class="texture"><input id="texture" type="checkbox"> Project marked walls in 3D</label>
+        <label class="texture"><input id="texture" type="checkbox"> Project wall photos in 3D</label>
         <p id="textureHelp" class="small"></p>
         <div id="suggestions"></div>
         <button id="build" class="primary">Enter room　→</button>
@@ -137,6 +155,15 @@
     </div>
   </section>
 </main>
+<dialog id="captureDialog" aria-label="Photograph your room">
+  <video id="liveCamera" muted playsinline autoplay></video>
+  <div class="cameraTop"><b id="capturedCount" aria-live="polite">0 / 8</b><button id="closeCamera">Cancel</button></div>
+  <div class="cameraBottom">
+    <p id="cameraStatus" role="status"></p>
+    <div id="film" aria-hidden="true"></div>
+    <div class="shutter"><button id="retake" disabled>Undo</button><button id="capture" disabled aria-label="Take photo"></button><span aria-hidden="true">↻</span></div>
+  </div>
+</dialog>
 <script type="module" src="./main.mjs"></script>
 </body>
 </html>

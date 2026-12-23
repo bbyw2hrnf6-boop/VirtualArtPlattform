@@ -86,3 +86,66 @@ test('Room Lab turns a local phone photo into three views and a private, editabl
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('Room Lab releases the camera on cancel and after eight consecutive shots', async ({ page }) => {
+  test.setTimeout(60_000);
+  type Camera = { audio: MediaStreamConstraints['audio']; track: MediaStreamTrack };
+  await page.addInitScript(() => {
+    const cameras: Camera[] = [];
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      cameras,
+      getUserMedia: async ({ audio }: MediaStreamConstraints) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 360;
+        canvas.height = 240;
+        const ctx = canvas.getContext('2d')!;
+        const stream = canvas.captureStream(15);
+        const [track] = stream.getVideoTracks();
+        cameras.push({ audio, track });
+        let frame = 0;
+        function paint() {
+          if (track.readyState === 'ended') return;
+          ctx.fillStyle = '#ece6da';
+          ctx.fillRect(0, 0, 360, 40);
+          ctx.fillStyle = `hsl(${frame * 4} 35% 64%)`;
+          ctx.fillRect(0, 40, 360, 150);
+          ctx.fillStyle = '#936949';
+          ctx.fillRect(0, 190, 360, 50);
+          ctx.fillStyle = '#27434b';
+          ctx.fillRect(20 + (frame * 3) % 240, 70, 72, 90);
+          frame++;
+          requestAnimationFrame(paint);
+        }
+        paint();
+        return stream;
+      },
+    } });
+  });
+  const states = () => page.evaluate(() =>
+    (navigator.mediaDevices as MediaDevices & { cameras: Camera[] }).cameras
+      .map(({ audio, track }) => ({ audio, state: track.readyState })));
+  const ended = { audio: false, state: 'ended' };
+  const dialog = page.locator('#captureDialog');
+  const shutter = page.locator('#capture');
+  await page.goto('/room-lab/');
+  await page.locator('#snap').tap();
+  await expect(dialog).toBeVisible();
+  await expect(shutter).toBeEnabled();
+  await page.locator('#closeCamera').tap();
+  await expect(dialog).toBeHidden();
+  await expect.poll(states).toEqual([ended]);
+
+  await page.locator('#snap').tap();
+  await expect(dialog).toBeVisible();
+  for (let taken = 0; taken < 8; taken++) {
+    await expect(page.locator('#capturedCount')).toHaveText(new RegExp(`^${taken}\\b`));
+    await expect(shutter).toBeEnabled();
+    await shutter.tap();
+  }
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#walls canvas')).toHaveCount(4);
+  await expect(page.locator('#corners canvas')).toHaveCount(4);
+  await expect.poll(states).toEqual([ended, ended]);
+  await page.locator('#scale').tap();
+  await expect(page.locator('#scaleStep')).toBeVisible();
+});

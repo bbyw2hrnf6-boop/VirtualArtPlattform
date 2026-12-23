@@ -191,6 +191,13 @@
         ]
       },
       {
+        "source": "/room-lab{,/,/index.html}",
+        "headers": [
+          { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=()" },
+          { "key": "Cache-Control", "value": "no-cache,max-age=0,must-revalidate" }
+        ]
+      },
+      {
         "source": "/assets/**",
         "headers": [
           {

@@ -1,4 +1,5 @@
-import { analyzePhoto, isDuplicate, rectifyPhoto, suggestOpening } from './measure.mjs';
+import { initCamera } from './camera.mjs';
+import { analyzePhoto, rectifyPhoto, suggestOpening } from './measure.mjs';
 import { faces } from './plan.mjs';
 
 const $ = id => document.getElementById(id);
@@ -29,14 +30,26 @@ export async function thumbnail(file, limit) {
 }
 
 export function captures(notice, change) {
-  const slots = Array(8).fill(null);
-  let current = 0, reading = false;
-  const buttons = names.map((name,i) => {
-    const button = document.createElement('button'), title = document.createElement('span');
+  const series=[];
+  let slots=Array(8).fill(null), current=0, reading=false, certain=false, adjusted=false;
+  const cameraOpen=initCamera(()=>series.length,add,notice);
+  const buttons=names.map((name,i)=>{
+    const button=document.createElement('button'), title=document.createElement('span');
     button.append(title);
-    $(i < 4 ? 'walls' : 'corners').append(button);
-    button.onclick = () => { if (!reading) { current = i; draw(); notice(''); } };
+    $(i<4?'walls':'corners').append(button);
+    $('position').add(new Option(name,String(i)));
+    button.onclick=()=>{
+      if(!reading && slots[i]) {
+        current=i; draw();
+        if (matchMedia('(max-width:800px)').matches) $('frame').scrollIntoView({block:'center'});
+      }
+    };
     return button;
+  });
+  const intro=$('instruction').textContent;
+  const headline=$('face').textContent;
+  const progress=names.map(()=>{
+    const el=document.createElement('i'); $('progress').append(el);return el;
   });
   const canvas = $('photo');
   function mark(slot) {
@@ -64,100 +77,144 @@ export function captures(notice, change) {
       c.fillText(String(i+1),x*canvas.width,y*canvas.height+size*.35);
     });
   }
+
   function draw() {
-    const slot = slots[current], wall = current < 4;
-    buttons.forEach((b,i) => {
-      b.setAttribute('aria-pressed',String(i===current));
-      b.lastChild.textContent = names[i] + (slots[i]?.analysis.aspect ? ' ✓' : '');
-      b.setAttribute('aria-label', names[i] + (slots[i] ? ' photo' : ' empty'));
-      if (slots[i]) b.prepend(slots[i].image);
-      else b.querySelector('canvas')?.remove();
+    const total=series.length;
+    const slot=slots[current], wall=current<4;
+    buttons.forEach((b,i)=>{
+      const s=slots[i];
+      b.disabled=!s || reading;
+      b.setAttribute('aria-pressed',String(i===current && !!s));
+      b.lastChild.textContent=names[i]+(wallReady(i)?' ✓':'');
+      b.setAttribute('aria-label',names[i]+(s?' photo '+(series.indexOf(s)+1):' empty'));
+      const prior=b.querySelector('canvas');
+      if(prior && prior!==s?.image)prior.remove();
+      if(s && s.image!==prior)b.prepend(s.image);
+      progress[i].classList.toggle('filled',i<total);
     });
-    const total = slots.filter(Boolean).length;
-    $('nextShot').hidden = total === 8;
-    $('snap').disabled = $('pick').disabled = reading || total === 8;
-    $('count').textContent = slots.slice(0,4).filter(Boolean).length + ' of 4';
-    $('scale').disabled = reading || !total;
-    $('counter').textContent = `0${current+1} / 08`;
-    $('face').textContent = wall ? names[current]+' wall' : 'Face the '+names[current].replace(/ R$/,' right').replace(/ L$/,' left').toLowerCase()+' corner';
-    $('instruction').textContent = wall ? 'Face the wall straight on. Include all four corners, floor and ceiling. Use 1× in landscape.' :
-      'Stand in the opposite corner. Frame both walls with the floor and ceiling for better colour samples.';
-    $('guide').toggleAttribute('hidden', !!slot);
-    $('frame').hidden = $('markTools').hidden = !slot;
-    $('undo').hidden = !wall;
-    Array.from($('planes').children).forEach((el,i) => el.classList.toggle('active',
-      wall ? current===i : [current-4,(current-3)%4].includes(i)));
-    $('arrow').setAttribute('transform', `rotate(${(current%4)*90-(wall ? 45 : 0)} 240 190)`);
-    if (!slot) return;
+    $('position').value=String(current);
+    $('snap').disabled=$('pick').disabled=$('native').disabled=reading || total===8;
+    $('scale').disabled=reading || !total;
+    $('count').textContent=total+' of 8 photos';
+    $('guide').toggleAttribute('hidden',!!slot);
+    $('frame').hidden=$('markTools').hidden=$('layout').hidden=!slot;
+    $('counter').textContent=slot?`${names[current]} · Photo ${series.indexOf(slot)+1}`:'360°';
+    $('face').textContent=!slot ? headline : total<8 ? 'Your photo series' : 'Your room layout';
+    $('instruction').textContent=!slot?intro:adjusted?'Using your adjustments. Adding more photos will sort the series again.':
+      certain?'The wall and corner views line up. Check the preview or continue to scale.':
+      total<4?'Add overlapping views to link the walls. You can also continue with a partial room.':
+      'Some views look alike or lack overlap. Check the suggested order below. You can continue as it is.';
+    $('redraw').hidden=$('undo').hidden=!wall;
+    $('sort').disabled=reading;
+    if(!slot)return;
     mark(slot);
-    $('undo').disabled = !slot.quad.length;
-    const hints = slot.analysis.flags.map(f => warnings[f]);
-    if (slots.some(s => s && s!==slot && isDuplicate(s.analysis,slot.analysis))) hints.push('possible duplicate');
-    const tip = !wall ? 'Corner added.' : slot.quad.length < 4 ?
-      'Optional · Tap the '+points[slot.quad.length]+' corner of this wall ('+(slot.quad.length+1)+'/4) to estimate proportions.' :
-      slot.analysis.aspect ? 'Wall marked. Add a measurement on Scale.' : 'Undo the last point to correct the outline.';
-    $('markHelp').textContent = tip + (hints.length ? ' Check photo — '+hints.join(', ')+'.' : '') +
-      (total===8 ? ' All shots filled. Remove one to replace it.' : ' Next photo goes to '+names[emptySlots()[0]]+'.');
+    $('undo').disabled=!slot.quad.length;
+    $('redraw').disabled=!slot.quad.length;
+    const flags=slot.analysis.flags.map(f=>warnings[f]);
+    const tip=!wall?'Connecting view · between two walls.':slot.quad.length<4?
+      'Optional · Tap the '+points[slot.quad.length]+' corner to refine the outline ('+(slot.quad.length+1)+'/4).':
+      slot.analysis.aspect?(slot.manual?'Wall marked.':'Wall edges detected automatically.'):'Check the wall outline or try a straighter shot.';
+    $('markHelp').textContent=tip+(flags.length?' Check photo — '+flags.join(', ')+'.':'');
+    const repeats=series.flatMap((s,i)=>s.duplicate?[i+1]:[]);
+    $('quality').textContent=repeats.length?'Possible duplicate photos — '+repeats.join(', ')+'. Select a thumbnail, then choose Remove photo.':
+      [0,1,2,3].filter(wallReady).length+' of 4 walls outlined. You can enter missing measurements on Scale.';
   }
-
-  function emptySlots() {
-    return slots.map((_,i) => (current+i)%8).filter(i => !slots[i]);
+  function wallReady(i){return i<4 && !!slots[i]?.analysis.aspect;}
+  function analyse(s) {
+    const values=pixels(s.image);
+    s.analysis=analyzePhoto(values,s.quad.length===4?s.quad:undefined);
+    s.hint=s.analysis.aspect?suggestOpening(values,s.quad):null;
+    s.rectified=null;
   }
-
-  async function add(input) {
-    if (reading || !input.files?.length) return;
-    const files = Array.from(input.files);
-    input.value = '';
-    const queue = emptySlots();
-    reading = true;
-    const errors = [];
-    let last = current;
-    for (const id of ['sample','open','snap','pick','remove','undo','scale']) $(id).disabled = true;
-    try {
-      for (let i=0; i<files.length && queue.length; i++) {
-        notice('Reading photo '+(i+1)+' of '+files.length+' on this device…');
-        try {
-          const image = await thumbnail(files[i], i<4 ? 1200 : 960);
-          const analysis = analyzePhoto(pixels(image));
-          last = queue.shift();
-          slots[last] = { image, analysis, quad:[] };
-          change();
-        } catch (e) { errors.push(e.message); }
-        if (!queue.length && i+1<files.length) errors.push('No empty slots left. Remove a shot to replace it.');
+  function place(next) {
+    slots=next;
+    slots.forEach((s,i)=>{
+      if(!s)return;
+      const quad=i>=4?[]:s.manual??s.outline.quad??[];
+      if(s.quad!==quad){
+        s.quad=quad;
+        analyse(s);
       }
-      current = last;
-    } finally {
-      reading = false;
-      for (const id of ['sample','open','snap','pick','remove','undo','scale']) $(id).disabled = false;
-      notice([...new Set(errors)].join(' '));
-      draw();
-    }
-  }
-
-  function analyse() {
-    const s = slots[current], values = pixels(s.image);
-    s.analysis = analyzePhoto(values,s.quad.length===4 ? s.quad : undefined);
-    s.hint = s.analysis.aspect ? suggestOpening(values,s.quad) : null;
-    s.rectified = null;
-    draw();
+    });
     change();
   }
-  canvas.onclick = e => {
-    const s = slots[current];
-    if (!s || current>=4 || s.quad.length===4 || reading) return;
-    const rect = canvas.getBoundingClientRect();
-    s.quad.push([(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]);
-    analyse();
+  async function add(files) {
+    if(reading)return;
+    reading=true;
+    const errors=[];
+    const locked=['sample','open','snap','pick','native','remove','undo','redraw','scale','swap','sort'];
+    for(const id of locked)$(id).disabled=true;
+    try {
+      const roomLeft=8-series.length;
+      const {describe,matchSeries}=await import('./recognise.mjs');
+      for(const [i,file] of files.entries()){
+        if(series.length===8){ errors.push('Eight photos fit. Remove a photo to replace it.');break; }
+        notice('Matching views on this device · '+(i+1)+' / '+Math.min(files.length,roomLeft));
+        await new Promise(resolve=>setTimeout(resolve,0));
+        try {
+          const image=file instanceof HTMLCanvasElement ? file : await thumbnail(file,1200);
+          const input=pixels(image), analysis=analyzePhoto(input);
+          series.push({image,quad:[],...describe(input,analysis)});
+        }catch(e){errors.push(e.message);}
+      }
+      if(!series.length)return;
+      if(files.length && series.length===8-roomLeft)return;
+      const result=matchSeries(series);
+      certain=result.reliable;
+      adjusted=false;
+      place(result.order.map(i=>series[i]??null));
+      current=0;
+    } catch {errors.push('Could not load automatic matching. Please try again.');}
+    finally {
+      reading=false;
+      for(const id of locked)$(id).disabled=false;
+      draw();
+      notice([...new Set(errors)].join(' '));
+    }
+  }
+  function manual(quad) {
+    const s=slots[current];
+    s.manual=s.quad=quad;
+    analyse(s);
+    change(); draw();
+  }
+  canvas.onclick=e=>{
+    const s=slots[current];
+    if(!s || current>=4 || s.quad.length===4 || reading)return;
+    const rect=canvas.getBoundingClientRect();
+    manual([...s.quad,[(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]]);
   };
-  $('undo').onclick = () => { slots[current].quad.pop(); analyse(); };
-  $('remove').onclick = () => { slots[current] = null; change(); draw(); };
-  $('nextShot').onclick = () => { if (!reading) { current = emptySlots()[0] ?? current; draw(); notice(''); } };
-  $('snap').onclick = () => $('camera').click();
-  $('pick').onclick = () => $('files').click();
-  for (const id of ['files','camera']) $(id).onchange = () => add($(id));
+  $('undo').onclick=()=>manual(slots[current].quad.slice(0,-1));
+  $('redraw').onclick=()=>manual([]);
+  $('swap').onclick=()=>{
+    const i=Number($('position').value);
+    if(i===current || reading)return;
+    const next=slots.slice();
+    [next[i],next[current]]=[next[current],next[i]];
+    adjusted=true;
+    current=i;
+    place(next);
+    draw();
+  };
+  $('sort').onclick=()=>add([]);
+  $('remove').onclick=()=>{
+    const s=slots[current];
+    series.splice(series.indexOf(s),1);
+    s.image.width=s.image.height=1;
+    slots[current]=null;
+    if(series.length && !adjusted){void add([]);return;}
+    current=Math.max(0,slots.findIndex(Boolean));
+    change(); draw(); notice('');
+  };
+  $('pick').onclick=()=>$('files').click();
+  for(const id of ['files','camera'])$(id).onchange=()=>{
+    const files=Array.from($(id).files);
+    $(id).value='';
+    if(files.length)void add(files);
+  };
   draw();
   return {
-    busy: () => reading,
+    busy: () => reading || cameraOpen(),
     data: () => slots.map(s => s?.analysis),
     hints: () => slots.slice(0,4).map(s => s?.hint),
     projections: () => slots.slice(0,4).map(s => {
