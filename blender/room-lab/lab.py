@@ -239,6 +239,10 @@ def geometry(room):
             for top, end in gaps + [(h, h)]:
                 if top - bottom > .00001:
                     piece("Wall", u, (bottom+top)/2, -.06, right-left, top-bottom, .12, paint)
+                    if bottom == 0 and top >= .09 and room["version"] == 2:
+                        lo, hi = max(left, .012*(i % 2)), min(right, length-.012*(i % 2))
+                        if hi - lo > .00001:
+                            piece("Skirting", (lo+hi)/2, .042, .006, hi-lo, .084, .012, "#f4f0e9")
                 bottom = end
 
         for o in holes + [a for a in room["art"] if a["wall"] == i]:
@@ -257,6 +261,8 @@ def geometry(room):
                     piece("Rail", x, y+side*(b-rim)/2, -.046, a-2*rim, rim, .1, "#ede7dc")
                 if a > 1:
                     piece("Mullion", x, y, -.046, rim, b-2*rim, .1, "#ede7dc")
+                if room["version"] == 2 and y - b/2 > .12:
+                    piece("Sill", x, y - (b-rim)/2, .015, a, rim, .022, "#f6f1e7")
             else:
                 piece("Frame", x, y, .018, a, b, .036, dark)
                 piece("Art", x, y, .039, a-2*rim, b-2*rim, .006, o["color"])
@@ -280,9 +286,69 @@ def geometry(room):
     return boxes
 
 
+def furnished_view(room, side):
+    """Choose a level view across the room, using the same footprints as validation."""
+    w, d, h = room["width"], room["depth"], room["height"]
+    boxes = [(*footprint(room, obj, obj["depth"]), obj["height"]) for obj in room["furnishings"]]
+    diagonal = math.hypot(w, d)
+
+    def candidates(size, axis):
+        # Also sample the gaps between furniture edges, even in a narrow aisle.
+        edges = sorted({0, size, *(b[i] for b in boxes for i in (axis, axis+2))})
+        points = {size*t for t in (.07, .19, .34, .5, .66, .81, .93)}
+        points.update((a+b)/2 for a, b in zip(edges, edges[1:]) if b-a > .04)
+        return sorted(points)
+
+    def view(x, z, axial):
+        dx, dz = w/2-x, (d/2-z)*1.4
+        length = math.hypot(dx, dz)
+        dx, dz = (dx/length, dz/length) if length and not axial else (0, -side)
+        eye = min(1.38, .55*h, max(1.05, .34*diagonal))
+        clearance = min(x, w-x, z, d-z)
+        for l, t, r, b, top in boxes:
+            gap = math.hypot(max(l-x, 0, x-r), max(t-z, 0, z-b))
+            clearance = min(clearance, gap)
+            if gap < .04:
+                eye = max(eye, top+.12)  # Last resort when furniture covers the floor.
+
+        def reach(offset):
+            # Clip a horizontal ray to the shell and any tall furniture in its path.
+            rx, rz = dx-dz*offset or 1e-12, dz+dx*offset or 1e-12
+            distance = min(max(-x/rx, (w-x)/rx), max(-z/rz, (d-z)/rz))
+            for l, t, r, b, top in boxes:
+                if top < eye-.08:
+                    continue
+                x0, x1 = sorted(((l-x)/rx, (r-x)/rx))
+                z0, z1 = sorted(((t-z)/rz, (b-z)/rz))
+                near = max(x0, z0, 0)
+                if near <= min(x1, z1):
+                    distance = min(distance, near)
+            return distance
+
+        # Reward a clear central sight line, opposing views and subjects inside
+        # the 18 mm lens's 90 degree field with some space around their edges.
+        score = (reach(0) + .25*(reach(-.32) + reach(.32))) / diagonal
+        score += side*(z/d-.5 + .42*(.5-x/w))
+        for l, t, r, b, top in boxes:
+            u, v = (l+r)/2-x, (t+b)/2-z
+            depth = u*dx + v*dz
+            if abs(u*dz-v*dx) < .84*depth and abs(eye-top/2) < .5*depth:
+                score += .22
+        rank = eye <= h-.18, clearance >= .1, clearance >= .04, score
+        return rank, (x-w/2, min(eye, h-.18), z-d/2), (dx, 0, dz)
+
+    # Keep a straight alternative for aisles where the diagonal runs into a cabinet.
+    xs, zs = candidates(w, 0), candidates(d, 1)
+    _, position, direction = max(view(x, z, axial) for x in xs for z in zs for axial in (True, False))
+    return position, direction
+
+
 def cameras(room):
     w, d, h = room["width"], room["depth"], room["height"]
     for name, side in [("front", 1), ("reverse", -1)]:
+        if room.get("version") == 2:
+            yield name, *furnished_view(room, side)
+            continue
         position = (-.31*w*side, min(1.55, .7*h), .43*d*side)
         dx, dz = .35*w*side, -.85*d*side
         length = math.hypot(dx, dz)
@@ -300,6 +366,105 @@ def linear(hex_color):
             for c in (v/255 for v in bytes.fromhex(hex_color[1:]))]
 
 
+STUDIO_ASSETS = {
+    "oak": "premium-v3/natural-oak", "walnut": "aura-american-walnut-v2",
+    "marble": "aura-calacatta-marble-v4", "terrazzo": "aura-light-terrazzo-v3",
+    "concrete": "premium-v3/honed-concrete", "chalk": "aura-chalk-plaster-v5",
+    "warm": "aura-clay-limewash-v5", "charcoal": "aura-graphite-concrete-v5",
+    "limestone": "aura-golden-sandstone-v4", "travertine": "aura-roman-travertine-v2",
+}
+
+
+def studio_map(bpy, kind, cache):
+    """Only bundled Studio materials. A plan cannot supply paths or URLs."""
+    if kind not in STUDIO_ASSETS:
+        return None
+    if kind not in cache:
+        root = Path(__file__).resolve().parent
+        assets = root / "materials"
+        if root.name == "room-lab" and root.parent.name == "blender":
+            assets = root.parent.parent / "public/assets/materials"
+        source = assets / (STUDIO_ASSETS[kind] + ".webp")
+        if not source.is_file():
+            return None
+        image = bpy.data.images.load(str(source), check_existing=True)
+        if image.size[0] == 0:
+            raise RuntimeError(f"Unable to decode Studio finish {kind}")
+        # Sample a small grid in linear space to preserve the plan's photo tint.
+        thumb = image.copy()
+        thumb.scale(24, 24)
+        pixels = thumb.pixels[:]
+        mean = [max(.025, sum(pixels[i::4]) / (24*24)) for i in range(3)]
+        bpy.data.images.remove(thumb)
+        image.pack()
+        cache[kind] = image, mean
+    return cache[kind]
+
+
+def surface_kind(room, label):
+    if label == "Floor":
+        return room.get("floorFinish", "oak")
+    if label == "Wall":
+        return room.get("wallFinish", "chalk")
+    if label.endswith("Handle"):
+        return "metal"
+    if label == "Panel" or label.startswith(("Cabinet", "Table")) or label.endswith("Foot"):
+        return "walnut"
+    if label.startswith(("Sofa", "Bed")):
+        return "fabric"
+    return ""
+
+
+def studio_surface(bpy, mat, kind, color_value, cache):
+    """Metric box projection keeps the plaster continuous across window cuts."""
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    def node(name, x, y):
+        n = nodes.new("ShaderNode" + name)
+        n.location = (x, y)
+        return n
+
+    pos = node("NewGeometry", -1340, 130).outputs["Position"]
+    material = studio_map(bpy, kind, cache)
+    if material:
+        image, mean = material
+        metric = node("VectorMath", -1120, 270)
+        metric.operation = 'SCALE'
+        metric.inputs["Scale"].default_value = 1 / (2.65 if kind in WALLS else 2.2)
+        links.new(pos, metric.inputs[0])
+        tex = node("TexImage", -880, 300)
+        tex.image, tex.projection = image, 'BOX'
+        links.new(metric.outputs[0], tex.inputs["Vector"])
+        tint = node("MixRGB", -540, 300)
+        tint.blend_type = 'MULTIPLY'
+        tint.inputs[0].default_value = 1
+        tint.inputs[2].default_value = (*[c/m for c, m in zip(color_value, mean)], 1)
+        links.new(tex.outputs["Color"], tint.inputs[1])
+        links.new(tint.outputs[0], shader.inputs["Base Color"])
+        height = tex.outputs["Color"]
+    else:
+        texture = node("TexNoise", -1000, 250)
+        texture.inputs["Scale"].default_value = 410 if kind == "fabric" else 85
+        texture.inputs["Detail"].default_value = 2
+        links.new(pos, texture.inputs["Vector"])
+        height = texture.outputs["Fac"]
+        if kind == "parquet":
+            boards = node("TexBrick", -720, 340)
+            for name, value in (("Scale", 1), ("Brick Width", .54), ("Row Height", .09),
+                                ("Mortar Size", .001), ("Mortar Smooth", .5)):
+                boards.inputs[name].default_value = value
+            for name, value in (("Color1", .78), ("Color2", 1.15), ("Mortar", .37)):
+                boards.inputs[name].default_value = (*[c * value for c in color_value], 1)
+            links.new(pos, boards.inputs["Vector"])
+            links.new(boards.outputs["Color"], shader.inputs["Base Color"])
+            height = boards.outputs["Color"]
+    bump = node("Bump", -480, -150)
+    bump.inputs["Strength"].default_value = .35
+    bump.inputs["Distance"].default_value = .00055 if kind == "fabric" else .002
+    links.new(height, bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+
 def blender_build(bpy, room, boxes, out, width, samples):
     from mathutils import Vector
 
@@ -312,12 +477,14 @@ def blender_build(bpy, room, boxes, out, width, samples):
     scene.cycles.device = 'CPU'
     scene.cycles.samples = samples
     scene.cycles.use_denoising = True
-    scene.cycles.max_bounces = 5
+    scene.cycles.max_bounces = 8
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = .012
     scene.render.resolution_percentage = 100
     scene.render.resolution_x = width
     scene.render.resolution_y = width * 9 // 16
     scene.render.image_settings.file_format = 'JPEG'
-    scene.render.image_settings.quality = 92
+    scene.render.image_settings.quality = 97
     scene.render.film_transparent = False
     scene.world = bpy.data.worlds.new("Sky")
     scene.world.color = (.35, .39, .46)
@@ -340,7 +507,16 @@ def blender_build(bpy, room, boxes, out, width, samples):
         mesh.from_pydata([(i*x, j*z, k*y) for i, j, k in CORNERS], [], FACES)
         mesh.update()
         obj = link(box.name, mesh, box.center)
-        key = box.finish, box.glow, box.roughness
+        label = box.name.split("_")[1] if box.name[0].isdigit() else box.name
+        kind = surface_kind(room, label)
+        if label not in ("Wall", "Window", "Floor", "Ceiling", "Art", "Skirting"):
+            soft = kind == "fabric"
+            bevel = obj.modifiers.new("Edge radius", "BEVEL")
+            bevel.width = min(.048 if soft else .004, min(box.size)*.28)
+            bevel.segments = 6 if soft else 3
+            bevel.harden_normals = True
+            obj.modifiers.new("Face normals", "WEIGHTED_NORMAL")
+        key = box.finish, box.glow, box.roughness, kind
         if key not in materials:
             rgba = (*linear(box.finish), 1)
             mat = bpy.data.materials.new(box.finish)
@@ -349,6 +525,9 @@ def blender_build(bpy, room, boxes, out, width, samples):
             shader = mat.node_tree.nodes.get("Principled BSDF")
             shader.inputs["Base Color"].default_value = rgba
             shader.inputs["Roughness"].default_value = box.roughness
+            if kind == "metal":
+                shader.inputs["Metallic"].default_value = .82
+                shader.inputs["Roughness"].default_value = .29
             if box.glow:
                 emission = "Emission Color" if "Emission Color" in shader.inputs else "Emission"
                 shader.inputs[emission].default_value = rgba
@@ -356,13 +535,31 @@ def blender_build(bpy, room, boxes, out, width, samples):
             materials[key] = mat
         obj.data.materials.append(materials[key])
 
-    # Export just the editable geometry. The lighting rig and two cameras stay in the blend.
-    bpy.ops.export_scene.gltf(filepath=str(out/"room.glb"), export_format='GLB', export_yup=True)
+    # Keep GLB portable. Procedural Cycles nodes and packed materials belong to the blend.
+    bpy.ops.export_scene.gltf(filepath=str(out/"room.glb"), export_format='GLB',
+                              export_yup=True, export_apply=True)
+    maps = {}
+    for (finish, _, _, kind), mat in materials.items():
+        if kind and kind != "metal":
+            studio_surface(bpy, mat, kind, linear(finish), maps)
     w, d, h = room["width"], room["depth"], room["height"]
+    windows = [box for box in boxes if box.glow]
+    for window in windows:
+        wall = int(window.name[0])
+        normal = [(0, 0, 1), (-1, 0, 0), (0, 0, -1), (1, 0, 0)][wall]
+        daylight = bpy.data.lights.new("Daylight", type="AREA")
+        daylight.shape = 'RECTANGLE'
+        daylight.size = window.size[0 if wall % 2 == 0 else 2] * .92
+        daylight.size_y = window.size[1] * .92
+        daylight.energy = min(w*d*20/len(windows), daylight.size*daylight.size_y*95)
+        daylight.color = (.90, .95, 1)
+        center = [p + n*.135 for p, n in zip(window.center, normal)]
+        lamp = link("Daylight", daylight, center)
+        lamp.rotation_euler = z_up(normal).to_track_quat('-Z', 'Y').to_euler()
     light = bpy.data.lights.new("Softbox", type="AREA")
     light.shape = 'RECTANGLE'
     light.size, light.size_y = w*.74, d*.74
-    light.energy = w*d*10 + h*h*3
+    light.energy = w*d*(5 if windows else 10) + h*h*3
     light.color = (1, .95, .88)
     link("Softbox", light, (0, h-.04, 0))
     views = []
@@ -378,6 +575,7 @@ def blender_build(bpy, room, boxes, out, width, samples):
         scene.camera = cam
         scene.render.filepath = str(out/(cam.name+".jpg"))
         bpy.ops.render.render(write_still=True)
+    return len(maps)
 
 
 def preview_glb(boxes, path):
@@ -485,14 +683,14 @@ def run():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("room", type=Path)
     cli.add_argument("out", type=Path)
-    cli.add_argument("--width", type=int, default=960)
-    cli.add_argument("--samples", type=int, default=16)
+    cli.add_argument("--width", type=int)
+    cli.add_argument("--samples", type=int, default=64)
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--preview", action="store_true", help="Force the CPU proof only")
     mode.add_argument("--require-blender", action="store_true", help="Fail if bpy isn't installed")
     args = cli.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else sys.argv[1:])
-    if not 256 <= args.width <= 1920 or not 1 <= args.samples <= 128:
-        cli.error("Use a width of 256 to 1920 and 1 to 128 samples")
+    if (args.width is not None and not 256 <= args.width <= 3840) or not 1 <= args.samples <= 256:
+        cli.error("Use a width of 256 to 3840 and 1 to 256 samples")
     room = read_room(args.room)
     boxes = geometry(room)
     bpy = None
@@ -502,14 +700,17 @@ def run():
         except ModuleNotFoundError as e:
             if e.name != "bpy" or args.require_blender:
                 raise
+    if args.width is None:
+        args.width = 1920 if bpy else 960
     if args.out.is_symlink():
         cli.error("Output directory cannot be a symbolic link")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         cli.error("Output directory must be empty")
+    studio_materials = 0
     if bpy:
-        blender_build(bpy, room, boxes, out, args.width, args.samples)
+        studio_materials = blender_build(bpy, room, boxes, out, args.width, args.samples)
         files = ["room.glb", "room.blend", "front.jpg", "reverse.jpg"]
     else:
         preview_glb(boxes, out/"room.glb")
@@ -522,7 +723,7 @@ def run():
               "blender": bpy.app.version_string if bpy else None,
               "samples": args.samples if bpy else None,
               "width": args.width, "height": args.width*9//16,
-              "solids": len(boxes), "files": files}
+              "studioMaterials": studio_materials, "solids": len(boxes), "files": files}
     (out/"report.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(report))
 

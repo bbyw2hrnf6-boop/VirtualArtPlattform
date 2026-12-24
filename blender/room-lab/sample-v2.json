@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "width": 5.4,
+  "depth": 4.65,
+  "height": 2.92,
+  "walls": ["#eee3d2", "#f4ede0", "#e3d6c3", "#eee6d8"],
+  "floor": "#d5b285",
+  "ceiling": "#f9f6ec",
+  "wallFinish": "warm",
+  "floorFinish": "oak",
+  "stucco": true,
+  "openings": [
+    {"wall": 1, "kind": "window", "x": 2.45, "y": 1.67, "width": 2.18, "height": 1.66},
+    {"wall": 2, "kind": "door", "x": 1.0, "y": 1.09, "width": 0.96, "height": 2.18}
+  ],
+  "art": [
+    {"wall": 0, "x": 2.08, "y": 1.72, "width": 0.87, "height": 1.12, "color": "#b85739"},
+    {"wall": 0, "x": 3.08, "y": 1.72, "width": 0.87, "height": 1.12, "color": "#d8a656"},
+    {"wall": 2, "x": 3.08, "y": 1.65, "width": 1.51, "height": 0.96, "color": "#476c76"},
+    {"wall": 3, "x": 2.42, "y": 1.5, "width": 0.88, "height": 1.31, "color": "#bc7457"}
+  ],
+  "furnishings": [
+    {"wall": 0, "kind": "sofa", "x": 2.58, "width": 2.44, "height": 0.87, "depth": 0.94, "color": "#627e71"},
+    {"wall": 1, "kind": "table", "x": 2.45, "width": 1.52, "height": 0.74, "depth": 0.65, "color": "#ab7851"},
+    {"wall": 2, "kind": "cabinet", "x": 3.08, "width": 1.94, "height": 0.79, "depth": 0.46, "color": "#9d6847"}
+  ]
+}

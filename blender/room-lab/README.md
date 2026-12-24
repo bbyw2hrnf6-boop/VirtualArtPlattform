@@ -21,7 +21,9 @@ Im entpackten Ordner kannst du einen einzelnen Plan direkt mit Blender verarbeit
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python lab.py -- sample.json mein-test --require-blender
 ```
 
-Der Standard sind zwei CPU-Renderings mit 960 × 540 Pixeln und je 16 Samples. Mit `--width 1920 --samples 64` am Ende des Befehls erhältst du größere Bilder.
+Für einen möblierten Beispielraum mit Stuck wähle `sample-v2.json`. Blender rendert zwei Ansichten mit 1920 × 1080 Pixeln und bis zu 64 Samples. Für 4K kannst du beim Einzelaufruf `--width 3840 --samples 128` anhängen. Das benötigt je nach Rechner deutlich mehr Zeit. Die maximalen Werte sind 3840 Pixel Breite und 256 Samples.
+
+Lass den Ordner `materials` neben `lab.py` liegen. Blender bettet die verwendeten Studio-Oberflächen in die BLEND-Datei ein. Stoff und Parkett erzeugt das Skript rechnerisch. Das kompakte GLB enthält nur Geometrie, Farben und Materialwerte. Ohne Materialordner bleiben die Farben erhalten. Im Bericht steht unter `studioMaterials`, wie viele Studio-Texturen das Skript verwendet hat.
 
 Ohne Blender liefert dieser Test in wenigen Sekunden ein GLB und zwei einfach schattierte PNG-Vorschauen. Diese Variante erzeugt keine BLEND-Datei. Der Bericht weist sie als `CPU_PREVIEW` aus.
 
