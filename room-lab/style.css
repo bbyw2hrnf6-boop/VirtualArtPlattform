@@ -147,3 +147,25 @@ body:has(#captureDialog[open]){overflow:hidden}
   #film canvas{width:min(8vh,32px)}
   .shutter{display:flex;flex-direction:column-reverse;gap:16px}
 }
+#startScan,#checkModel,#placements,#itemForm{display:grid;gap:12px}
+#startScan{margin-bottom:6px}
+#startScan p{font-size:14px}
+#modelActions,#sceneDescription:not(:empty){margin-top:12px}
+#studioPaint{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#itemDialog{color:var(--ink);background:var(--paper);width:min(440px,94vw);padding:24px;border:0;border-radius:14px;max-height:92dvh}
+#itemDialog::backdrop{background:#121711a6}
+#itemForm{gap:14px}
+#itemTitle{font-size:34px}
+#detailFields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#detailError:empty,#placements:empty{display:none}
+#detailError{color:#953b24}
+#placements{gap:4px}
+#placements button{text-transform:capitalize;justify-content:space-between}
+#placements button::after{content:'Edit';text-decoration:underline}
+#renderState{font-size:14px}
+#sizes textarea{margin-top:5px}
+#sizes[open]>*:last-child{margin-bottom:14px}
+#reviewHelp{font-size:13px}
+#checkModel{border-block:1px solid var(--line);padding-block:10px}
+#emptyRoom{background:var(--acid);color:var(--ink)}
+body:has(#itemDialog[open]){overflow:hidden}

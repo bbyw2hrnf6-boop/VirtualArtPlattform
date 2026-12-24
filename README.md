@@ -7,7 +7,7 @@ Live product: [lieuva.com](https://lieuva.com/)
 ## Fast orientation
 
 - **Studio:** Arrange and Walk Preview share one Three.js scene. The three current templates are White Cube, Warm Gallery (`nocturne`) and Grand Forum (`pavilion`).
-- **Room Lab** is an optional browser experiment in Studio → More. Take up to eight overlapping photos in one turn or select them together. The browser proposes the wall order and outlines. Enter a known dimension for scale. [Try the lab](https://lieuva.com/room-lab/) or read the [desktop render guide](./blender/room-lab/README.md). Explore with Studio finishes and optional local wall photos. Save private plans to a verified LIEUVA profile and reopen them from My Spaces or the Hub on another device. Only geometry, colours, a name and placements travel with the plan. The three publishable templates stay separate.
+- **Room Lab** opens from Studio → More. [Scan a rectangular room](https://lieuva.com/room-lab/) in five guided shots or use up to eight overlapping views. Review dimensions, doors, windows, suggested furniture and ceiling trim before rendering. Empty or refurnish the room, change finishes and hang artwork. Save geometry and colours privately to My Spaces or use the [desktop render guide](./blender/room-lab/README.md). Photos stay in the tab. The three publishable templates stay separate.
 - **Creator Hub:** Create in Studio. In [My Spaces](https://lieuva.com/creator-hub#creator-spaces), send a visitor link, manage access, or preview a feed post with a public Space or one visible work. Profile listing and Explore are independent.
 - **Delivery:** published Spaces keep the existing `galleries/{galleryId}` identity; clean delivery is `/spaces/{galleryId}`. Legacy AURA/gallery names remain contracts.
 - **Bespoke demos:** Obsidian, Sculpture Pavilion and Forest Fold House are read-only, lazy-loaded showcases. They are not Studio templates or Firebase publications.
@@ -16,7 +16,7 @@ Live product: [lieuva.com](https://lieuva.com/)
 
 ## Toolchain and common commands
 
-Use Node `22.23.2` and npm `10.9.8`. Firebase rule tests also need Java `21.0.12+101`.
+Use Node `22.23.2` and npm `10.9.8`. Only the Firebase rule tests need Java. CI verifies the SHA-256 of the Temurin `21.0.12.1+1` archive before extraction. Room Lab and Blender run without Java.
 
 ```bash
 npm ci

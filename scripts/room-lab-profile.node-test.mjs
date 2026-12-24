@@ -68,6 +68,9 @@ test('private rooms save explicitly, restore without photos and never overwrite 
   profile = init();
   await settle();
   assert.deepEqual(plan,sample);
+  plan=Object.fromEntries(Object.entries(plan).reverse());
+  profile.reflect();
+  assert.match(dom('saved').textContent,/Saved privately/);
   plan = {...plan, art:[]};
   profile.reflect();
   assert.match(dom('saved').textContent,/Unsaved/);

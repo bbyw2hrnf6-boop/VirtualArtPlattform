@@ -6,10 +6,18 @@ const ROOM_BYTES = 8 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COLOUR = /^#[0-9a-f]{6}$/i;
 const EPSILON = 1e-6;
+const FLOOR_FINISHES = ["oak", "walnut", "parquet", "concrete", "marble", "terrazzo"] as const;
+const WALL_FINISHES = ["chalk", "limestone", "warm", "travertine", "charcoal"] as const;
+const FURNISHINGS = ["sofa", "cabinet", "table", "bed"] as const;
 
 type Placement = { wall: number; x: number; y: number; width: number; height: number };
+type Furnishing = Omit<Placement, "y" | "wall"> & {
+  wall: 0 | 1 | 2 | 3;
+  kind: typeof FURNISHINGS[number];
+  depth: number;
+  color: string;
+};
 type Plan = {
-  version: 1;
   width: number;
   depth: number;
   height: number;
@@ -18,7 +26,13 @@ type Plan = {
   ceiling: string;
   openings: (Placement & { kind: "window" | "door" })[];
   art: (Placement & { color: string })[];
-};
+} & ({ version: 1 } | {
+  version: 2;
+  furnishings: Furnishing[];
+  stucco: boolean;
+  floorFinish: typeof FLOOR_FINISHES[number];
+  wallFinish: typeof WALL_FINISHES[number];
+});
 type Room = { id: string; revision: number; updatedAt: number; title: string; plan: Plan };
 type Request =
   | { action: "list" }
@@ -42,11 +56,57 @@ function colour(value: unknown) {
   return typeof value === "string" && COLOUR.test(value);
 }
 
-// Mirrors room-lab/plan.mjs. Only geometry and solid colours are portable.
-// The browser's photos, prompts and any additional fields must stay out.
+function choice(options: readonly string[], value: unknown) {
+  return typeof value === "string" && options.includes(value);
+}
+
+type Box = [number, number, number, number];
+type Dimensions = Pick<Plan, "width" | "depth" | "height">;
+
+// Clockwise wall coordinates as in room-lab/model.mjs. Openings and art
+// reserve a 3 cm strip where furniture would rise above their lower edge.
+function footprint(room: Dimensions, wall: number, x: number, width: number, depth: number): Box {
+  const left = x - width / 2, right = x + width / 2;
+  switch (wall) {
+    case 0: return [left, 0, right, depth];
+    case 1: return [room.width - depth, left, room.width, right];
+    case 2: return [room.width - right, room.depth - depth, room.width - left, room.depth];
+    default: return [0, room.depth - right, depth, room.depth - left];
+  }
+}
+
+function overlaps([l, t, r, b]: Box, [x, y, endX, endY]: Box, epsilon = 0) {
+  return l < endX - epsilon && r > x + epsilon && t < endY - epsilon && b > y + epsilon;
+}
+
+function validFurnishings(items: unknown, room: Dimensions, placed: Placement[]) {
+  if (!Array.isArray(items) || items.length > 12) return false;
+  const boxes: Box[] = [];
+  for (const item of items) {
+    if (!exact(item, ["wall", "kind", "x", "width", "height", "depth", "color"]) ||
+        !choice(FURNISHINGS, item.kind) || !colour(item.color)) return false;
+    const { wall, x, width, height, depth } = item;
+    if (!within(wall, 0, 3) || !Number.isInteger(wall)) return false;
+    const span = wall % 2 ? room.depth : room.width;
+    if (!within(width, 0.1, span + 2 * EPSILON) || !within(height, 0.1, room.height) ||
+        !within(depth, 0.1, wall % 2 ? room.width : room.depth) ||
+        !within(x, width / 2 - EPSILON, span - width / 2 + EPSILON)) return false;
+    const box = footprint(room, wall, x, width, depth);
+    if (boxes.some((other) => overlaps(box, other, EPSILON)) ||
+        placed.some((p) => p.y - p.height / 2 < height &&
+          overlaps(box, footprint(room, p.wall, p.x, p.width, 0.03)))) return false;
+    boxes.push(box);
+  }
+  return true;
+}
+
+// Keep the original plan schema exact. Version 2 only adds approved finishes
+// and solid geometry. Photos, measurement text and arbitrary fields stay out.
 function validPlan(value: unknown): value is Plan {
-  if (!exact(value, ["version", "width", "depth", "height", "walls", "floor", "ceiling", "openings", "art"]) ||
-      value.version !== 1 || !within(value.width, 1.5, 30) || !within(value.depth, 1.5, 30) ||
+  if (!record(value) || (value.version !== 1 && value.version !== 2)) return false;
+  const fields = ["version", "width", "depth", "height", "walls", "floor", "ceiling", "openings", "art"];
+  if (value.version === 2) fields.push("furnishings", "stucco", "floorFinish", "wallFinish");
+  if (!exact(value, fields) || !within(value.width, 1.5, 30) || !within(value.depth, 1.5, 30) ||
       !within(value.height, 2, 6) || !colour(value.floor) || !colour(value.ceiling) ||
       !Array.isArray(value.walls) || value.walls.length !== 4 || !value.walls.every(colour) ||
       !Array.isArray(value.openings) || value.openings.length > 12 ||
@@ -67,7 +127,10 @@ function validPlan(value: unknown): value is Plan {
       placed.push({ wall, x, y, width, height });
     }
   }
-  return true;
+  if (value.version === 1) return true;
+  const { width, depth, height } = value;
+  return typeof value.stucco === "boolean" && choice(FLOOR_FINISHES, value.floorFinish) &&
+    choice(WALL_FINISHES, value.wallFinish) && validFurnishings(value.furnishings, { width, depth, height }, placed);
 }
 
 function validTitle(title: unknown): title is string {

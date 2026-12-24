@@ -3,6 +3,12 @@ import { problem } from './plan.mjs';
 const $ = id => document.getElementById(id);
 const roomId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
+// Firestore may reorder fields. Object order has no meaning in a room plan,
+// but placement array order does, because it identifies each artwork image.
+const fingerprint = plan => JSON.stringify(plan,(_,v) =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+
 // Only a profile action or opening a saved room loads Firebase. Never forward a
 // photo, canvas, image URL, free-text measurement or local file to the service.
 export function profileControls(current, restore, loadAccount = () => import('../src/services/roomPlans.ts')) {
@@ -13,11 +19,11 @@ export function profileControls(current, restore, loadAccount = () => import('..
   function reflect() {
     $('profile').textContent = linked ? 'Save changes' : 'Save to profile';
     $('saved').textContent = linked ?
-      (JSON.stringify(current()) === saved ? 'Saved privately · ' : 'Unsaved changes · ') + linked.title : '';
+      (fingerprint(current()) === saved ? 'Saved privately · ' : 'Unsaved changes · ') + linked.title : '';
   }
   function link(record) {
     linked = record && { uid:owner.uid, id:record.id, revision:record.revision, title:record.title };
-    saved = JSON.stringify(current());
+    saved = fingerprint(current());
     if (location.protocol !== 'file:' && (record || roomId.test(location.hash.slice(1))))
       history.replaceState(null,'',location.pathname + location.search + (record ? '#'+record.id : ''));
     reflect();

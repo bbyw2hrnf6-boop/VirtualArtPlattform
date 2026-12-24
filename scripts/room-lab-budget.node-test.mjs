@@ -20,11 +20,15 @@ const assets = new Map([
 
 test('Room Lab counts exclusive lazy assets once and leaves shared Studio JS and CSS in the main budget', () => {
   const lab = roomLabBudget(manifest, assets);
-  assert.deepEqual(lab, { paths: new Set(['lab.js', 'scan.js', 'lab.css']), jsGzip: 24_000, cssGzip: 6_000 });
+  assert.deepEqual(lab, { paths: new Set(['lab.js', 'scan.js', 'lab.css']), jsGzip: 24_000, cssGzip: 6_000, captureGzip: 20_000 });
   assert.deepEqual(performanceBudgetOverages(lab, ROOM_LAB_CEILINGS), []);
-  const over = new Map(assets).set('scan.js', { gzip: 6_501 }).set('lab.css', { gzip: 6_001 });
+  const eager = new Map(assets).set('lab.js', { gzip: 21_001 });
+  assert.deepEqual(performanceBudgetOverages(roomLabBudget(manifest,eager),ROOM_LAB_CEILINGS), [
+    { key: 'captureGzip', actual: 21_001, limit: 21_000 },
+  ]);
+  const over = new Map(assets).set('scan.js', { gzip: 21_001 }).set('lab.css', { gzip: 6_001 });
   assert.deepEqual(performanceBudgetOverages(roomLabBudget(manifest, over), ROOM_LAB_CEILINGS), [
-    { key: 'jsGzip', actual: 26_501, limit: 26_500 },
+    { key: 'jsGzip', actual: 41_001, limit: 41_000 },
     { key: 'cssGzip', actual: 6_001, limit: 6_000 },
   ]);
 });

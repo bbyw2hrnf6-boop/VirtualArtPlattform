@@ -1,6 +1,11 @@
 name: Room Lab Blender check
 
 on:
+  pull_request:
+    paths:
+      - blender/room-lab/**
+      - .github/workflows/room-lab.yml
+      - scripts/prepare-space-delivery.mjs
   push:
     branches: [main]
     paths:
@@ -16,11 +21,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Check out the synthetic sample and renderer
+      - name: Check out the sample plans, renderer and Studio materials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          sparse-checkout: blender/room-lab
+          sparse-checkout: |
+            blender/room-lab
+            public/assets/materials
+
+      - name: Test v2 validation, geometry and GLB export
+        run: python3 -B blender/room-lab/test_v2.py
 
       - name: Verify the Blender LTS archive against the published SHA-256
         shell: bash
@@ -37,28 +47,50 @@ jobs:
           mkdir blender
           tar -xf "$archive" -C blender --strip-components=1
 
-      - name: Render both views in CPU Cycles
+      - name: Render front and reverse views of both plans in CPU Cycles
         shell: bash
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --offline-mode \
             --python-exit-code 1 --python blender/room-lab/lab.py -- \
             blender/room-lab/sample.json artifacts/room-lab --require-blender --width 800 --samples 8
-          cd artifacts/room-lab
-          python3 - <<'PY'
-          import json, pathlib, struct
-          report = json.loads(pathlib.Path("report.json").read_text())
-          assert report["engine"] == "CYCLES" and report["samples"] == 8
-          assert (report["width"], report["height"]) == (800, 450)
-          assert pathlib.Path("room.blend").stat().st_size > 0
-          data = pathlib.Path("room.glb").read_bytes()
-          assert struct.unpack_from("<4sII", data) == (b"glTF", 2, len(data))
-          views = [pathlib.Path(name + ".jpg").read_bytes() for name in ("front", "reverse")]
-          assert views[0] != views[1]
-          assert all(v.startswith(b"\xff\xd8") and v.endswith(b"\xff\xd9") for v in views)
-          PY
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --offline-mode \
+            --python-exit-code 1 --python blender/room-lab/lab.py -- \
+            blender/room-lab/sample-v2.json artifacts/room-lab-v2 --require-blender --width 960 --samples 24
 
-      - name: Keep the two rendered views, model and report
+      - name: Verify render settings, views and exported geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+
+          def verify(folder, width, height, samples):
+              out = Path("artifacts", folder)
+              report = json.loads((out / "report.json").read_text())
+              assert report["engine"] == "CYCLES" and report["samples"] == samples
+              assert (report["width"], report["height"]) == (width, height)
+              assert (out / "room.blend").stat().st_size > 0
+              views = [(out / name).read_bytes() for name in ("front.jpg", "reverse.jpg")]
+              assert views[0] != views[1]
+              assert all(v.startswith(b"\xff\xd8") and v.endswith(b"\xff\xd9") for v in views)
+              data = (out / "room.glb").read_bytes()
+              assert struct.unpack_from("<4sII", data) == (b"glTF", 2, len(data))
+              size, kind = struct.unpack_from("<I4s", data, 12)
+              assert kind == b"JSON"
+              return report, json.loads(data[20:20+size])
+
+          verify("room-lab", 800, 450, 8)
+          report, model = verify("room-lab-v2", 960, 540, 24)
+          assert report["studioMaterials"] >= 2
+          names = [node.get("name", "") for node in model["nodes"] if "mesh" in node]
+          for label in ("Sofa", "Table", "Cabinet", "Cornice", "Stucco", "_Door_", "_Window_", "_Art_"):
+              assert any(label in name for name in names), f"Missing {label} in v2 GLB"
+          PY
+          cp blender/room-lab/sample-v2.json artifacts/room-lab-v2/
+
+      - name: Keep the v1 views, model and report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: room-lab-sample-${{ github.run_id }}-${{ github.run_attempt }}
@@ -67,5 +99,19 @@ jobs:
             artifacts/room-lab/reverse.jpg
             artifacts/room-lab/room.glb
             artifacts/room-lab/report.json
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Keep the furnished v2 plan, two views, editable model, GLB and report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: room-lab-sample-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/room-lab-v2/sample-v2.json
+            artifacts/room-lab-v2/front.jpg
+            artifacts/room-lab-v2/reverse.jpg
+            artifacts/room-lab-v2/room.blend
+            artifacts/room-lab-v2/room.glb
+            artifacts/room-lab-v2/report.json
           if-no-files-found: error
           retention-days: 3

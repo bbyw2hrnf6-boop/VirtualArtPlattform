@@ -65,9 +65,20 @@ for (const dir of [pavilion, forest]) await stat(path.join(dir, "probes-v1.webp"
 
 // A small, auditable companion. Never include a local incoming directory or renders.
 const companion = {};
-for (const name of ["lab.py", "sample.json", "watch.py", "RoomLab.command", "README.md"]) {
+for (const name of ["lab.py", "sample.json", "sample-v2.json", "watch.py", "RoomLab.command", "README.md"]) {
   const data = await readFile(path.join(repositoryRoot, "blender/room-lab", name));
   const mode = name.endsWith(".command") ? 0o100755 : 0o100644;
   companion["LIEUVA-Blender/" + name] = [data, { os: 3, attrs: mode * 65536, mtime: new Date(2026, 0, 1) }];
+}
+// Ship the same local finishes as Room Studio. No network lookup at render time.
+for (const name of [
+  "premium-v3/natural-oak", "premium-v3/honed-concrete", "aura-american-walnut-v2",
+  "aura-calacatta-marble-v4", "aura-light-terrazzo-v3", "aura-chalk-plaster-v5",
+  "aura-clay-limewash-v5", "aura-graphite-concrete-v5", "aura-golden-sandstone-v4",
+  "aura-roman-travertine-v2",
+]) {
+  const file = "materials/" + name + ".webp";
+  const data = await readFile(path.join(repositoryRoot, "public/assets", file));
+  companion["LIEUVA-Blender/" + file] = [data, { level: 0, mtime: new Date(2026, 0, 1) }];
 }
 await writeFile(path.join(repositoryRoot, "dist/room-lab/LIEUVA-Blender.zip"), zipSync(companion));

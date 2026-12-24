@@ -1,6 +1,6 @@
-// The upgraded daylight and reflection pass and private save dialog share
-// a 2.5 KB allowance. The photo entry must still defer Firebase and Three.
-export const ROOM_LAB_CEILINGS = Object.freeze({ jsGzip: 26_500, cssGzip: 6_000 });
+// Cap the first visit separately. The total includes the deferred outline,
+// model review, collision checks, editing tools and 3D furniture renderer.
+export const ROOM_LAB_CEILINGS = Object.freeze({ jsGzip: 41_000, cssGzip: 6_000, captureGzip: 21_000 });
 
 function reachableAssets(manifest, entry, eagerOnly = false) {
   if (!manifest?.[entry]?.isEntry) throw new Error(`Missing Vite entry: ${entry}`);
@@ -29,13 +29,13 @@ export function roomLabBudget(manifest, assetByPath) {
   // Compare emitted paths, since different chunks can reference the same stylesheet.
   const paths = reachableAssets(manifest, 'room-lab/index.html');
   for (const path of reachableAssets(manifest, 'index.html')) paths.delete(path);
-  let jsGzip = 0;
+  let jsGzip = 0, captureGzip = 0;
   let cssGzip = 0;
   for (const path of paths) {
     const gzip = assetByPath.get(path)?.gzip;
     if (!Number.isSafeInteger(gzip) || gzip < 0) throw new Error(`Missing or invalid Room Lab asset: ${path}`);
-    if (path.endsWith('.js')) jsGzip += gzip;
+    if (path.endsWith('.js')) { jsGzip += gzip; if (eager.has(path)) captureGzip += gzip; }
     else cssGzip += gzip;
   }
-  return { paths, jsGzip, cssGzip };
+  return { paths, jsGzip, cssGzip, captureGzip };
 }

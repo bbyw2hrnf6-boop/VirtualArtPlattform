@@ -273,7 +273,8 @@ export function estimateRoom(orderedAnalysis = [], dimensions = {}) {
   const result = { ...defaults, sources: { width: 'default', depth: 'default', height: 'default' } };
   function assign(key, value, source) {
     if (result.sources[key] === 'default' && valid(key, value)) {
-      result[key] = round(value);
+      // Rounding measured dimensions can clip an opening flush with a wall.
+      result[key] = source === 'entered' ? value : round(value);
       result.sources[key] = source;
     }
   }

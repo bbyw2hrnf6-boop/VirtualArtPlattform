@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { roomFinish } from '../src/features/gallery/scene/roomFinishes.ts';
+import { furnish, stucco, walkTarget } from './furnish.mjs';
+import { floorColors, wallColors, roomFinish } from '../src/features/gallery/scene/roomFinishes.ts';
 import { waitForSceneTextures } from '../src/features/gallery/scene/sceneReadiness.ts';
 import { downlights, frameQueue, shellKey } from './finish.mjs';
 
@@ -9,9 +10,8 @@ const clamp = (n, low, high) => max(low, min(n, high));
 
 // Rasterise in metres. Only the small baked maps go to the GPU. The upper
 // bound matters on iOS, especially when users have just decoded many photos.
-function raster(w, h, limit, paint) {
+function raster(w, h, limit, paint, canvas = document.createElement('canvas')) {
   const scale = min(320, limit / max(w, h));
-  const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * scale);
   canvas.height = Math.ceil(h * scale);
   const c = canvas.getContext('2d');
@@ -106,52 +106,82 @@ function makeTiles() {
 // Keep Studio's metric UVs, PBR scans, RG relief and roughness. Divide out the
 // swatch mean in linear space so a saved plan keeps its sampled paint colours.
 function surfaces(tiles, compact) {
-  const profile = { wall: 'chalk', floor: 'oak' };
-  const finishes = ['wall', 'floor'].map((role, i) => {
-    const finish = roomFinish(profile, role, compact ? 4 : 8);
-    const mean = new THREE.Color(i ? '#b29068' : '#ede8dd');
-    // WebGL allocates immutable storage on first upload. The larger Studio
-    // scan must have its own texture, even when it arrives after many frames.
-    const fallback = new THREE.CanvasTexture(i ? tiles.oak : tiles.plaster);
-    fallback.wrapS = fallback.wrapT = THREE.RepeatWrapping;
-    fallback.colorSpace = finish.map.colorSpace;
-    fallback.anisotropy = finish.map.anisotropy;
-    fallback.repeat.copy(finish.map.repeat);
-    return { finish, mean, fallback };
+  const fallbacks = [tiles.plaster, tiles.oak].map((image, i) => {
+    const map = new THREE.CanvasTexture(image);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.repeat.setScalar(1 / (i ? 2.4 : 3));
+    map.anisotropy = compact ? 4 : 8;
+    return { map, mean: new THREE.Color(i ? '#b29068' : '#ede8dd') };
   });
-  function material(shape, width, height, tint, lightMap, floor) {
-    const { finish, mean, fallback } = finishes[Number(floor)];
-    const color = new THREE.Color(tint);
-    color.r /= mean.r;
-    color.g /= mean.g;
-    color.b /= mean.b;
+  const scans = new Map(), bindings = new WeakMap();
+  function material(shape, width, height, tint, lightMap, role) {
     const uv = shape.attributes.uv;
     shape.setAttribute('uv1', uv.clone());
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width, uv.getY(i) * height);
     lightMap.channel = 1;
-    const surface = new THREE.MeshPhysicalMaterial({
-      ...finish, color, lightMap, lightMapIntensity: 4.25,
-    });
-    // Readiness tracks the original map before the first draw. Both samplers
-    // use the same shader. Keep the local one on failure (1 px error swatch).
-    surface.onBeforeRender = () => {
-      surface.map = finish.map.image?.width > 1 ? finish.map : fallback;
-    };
+    const surface = new THREE.MeshPhysicalMaterial({ lightMap, lightMapIntensity: 4.25 });
+    bindings.set(surface, { role, tint: new THREE.Color(tint) });
     return surface;
   }
-  function dispose() {
-    for (const { finish, fallback } of finishes) {
-      fallback.dispose();
-      finish.map.dispose();
-      finish.bumpMap.dispose(); // same texture as roughnessMap
-    }
+  function release({ finish }) {
+    finish.map.dispose();
+    finish.bumpMap.dispose(); // same texture as roughnessMap
   }
-  return { material, dispose };
+  // Update just the samplers and material parameters. Keep ceiling plaster
+  // separate when changing the wall finish, sharing chalk when possible.
+  function apply(room, scene, signal, schedule) {
+    const profile = {
+      wall: Object.hasOwn(wallColors, room.wallFinish) ? room.wallFinish : 'chalk',
+      floor: Object.hasOwn(floorColors, room.floorFinish) ? room.floorFinish : 'oak',
+      ceiling: 'chalk',
+    };
+    const active = new Map();
+    scene.traverse(mesh => {
+      const surface = mesh.material;
+      const binding = bindings.get(surface);
+      if (!binding) return;
+      const { role, tint } = binding;
+      const floor = role === 'floor';
+      const fallback = fallbacks[Number(floor)];
+      const kind = profile[role];
+      const key = (floor ? 'floor' : 'wall') + kind;
+      if (!scans.has(key)) {
+        const finish = roomFinish({ floor: profile.floor, wall: kind }, floor ? 'floor' : 'wall', compact ? 4 : 8);
+        const base = (floor ? floorColors : wallColors)[kind];
+        const mean = kind === 'chalk' || kind === 'oak' ? fallback.mean : new THREE.Color(base);
+        scans.set(key, { finish, mean });
+      }
+      const { finish, mean } = scans.get(key);
+      surface.setValues(finish);
+      surface.needsUpdate = true;
+      // Track the real texture before drawing. The fallback stays available
+      // while the requested scan decodes or if loading fails (1 px swatch).
+      surface.onBeforeRender = () => {
+        const loaded = finish.map.image?.width > 1;
+        const c = loaded ? mean : fallback.mean;
+        surface.map = loaded ? finish.map : fallback.map;
+        surface.color.setRGB(tint.r / c.r, tint.g / c.g, tint.b / c.b);
+      };
+      active.set(key, mesh);
+    });
+    for (const [key, scan] of scans) if (!active.has(key)) {
+      release(scan);
+      scans.delete(key);
+    }
+    return Promise.all([...active.values()].map(mesh =>
+      waitForSceneTextures(mesh, signal).then(schedule, schedule)));
+  }
+  function dispose() {
+    fallbacks.forEach(({ map }) => map.dispose());
+    scans.forEach(release);
+  }
+  return { material, apply, dispose };
 }
 
 // Lighting is a second, normalized UV channel. Keep the colour and relief
 // scans independent, so an enlarged floor retains both its scale and grain.
-function horizontal(room, ceiling) {
+function horizontal(room, ceiling, items = [], target) {
   const { width: w, depth: d } = room;
   return raster(w, d, ceiling ? 512 : 896, (c, scale) => {
     gradient(c, w, d, [0, 0, w, d], [[0, '#adb2bb'], [1, '#7b7771']]);
@@ -185,10 +215,27 @@ function horizontal(room, ceiling) {
       c.restore();
     }
     edges(c, w, d);
-  });
+    for (const { wall, x, width, depth, kind } of items) {
+      c.save();
+      c.translate([0, w, w, 0][wall], [0, 0, d, d][wall]);
+      c.rotate(wall * PI / 2);
+      const table = kind === 'table';
+      glow(c, x, depth * .52, width * .85, depth, table ? '#1f130c88' : '#1f130cbe');
+      if (!table) {
+        c.shadowBlur = scale * .17;
+        c.shadowColor = '#1f1006df';
+        c.fillStyle = '#211812';
+        c.fillRect(x - width * .46, .05, width * .92, depth * .88);
+        c.shadowBlur = 0;
+      }
+      for (const side of [-1, 1]) for (const end of [-1, 1])
+        glow(c, x + width * .41 * side, .03 + (depth - .03) * (.5 + end * .38), .12, .09, '#150c04e0');
+      c.restore();
+    }
+  }, target);
 }
 
-function wallMap(w, h, lights, photo, openings) {
+function wallMap(w, h, lights, photo, openings, items = [], target) {
   return raster(w, h, photo ? 1280 : 768, (c, scale) => {
     if (photo) c.drawImage(photo, 0, 0, w, h);
     else {
@@ -206,6 +253,18 @@ function wallMap(w, h, lights, photo, openings) {
     for (const o of openings) {
       if (o.kind === 'window') glow(c, o.x, h - o.y, o.width * 1.65, o.height * 1.7, '#ecf7ffbb');
     }
+    for (const { x, width, height, kind } of items) {
+      c.save();
+      c.shadowBlur = scale * .12;
+      c.shadowColor = '#25170abc';
+      c.fillStyle = '#20160eaa';
+      if (kind === 'table') c.fillRect(x - width * .48, h - height * .99, width * .96, height * .08);
+      else {
+        const rise = kind === 'sofa' ? .86 : .99;
+        c.fillRect(x - width * .478, h - height * rise, width * .956, height * (rise - .14));
+      }
+      c.restore();
+    }
     for (const p of openings) {
       c.shadowColor = '#2c1e19a6';
       c.shadowBlur = scale * .045;
@@ -213,7 +272,7 @@ function wallMap(w, h, lights, photo, openings) {
       c.fillStyle = '#241a16';
       c.fillRect(p.x - p.width / 2, h - p.y - p.height / 2, p.width, p.height);
     }
-  });
+  }, target);
 }
 
 // Cut out rectangular openings in wall space and preserve continuous UVs.
@@ -297,7 +356,7 @@ const trim = '#f6f1e7', bronze = '#493e31', brass = '#c9a775';
 // Batch the mouldings and window joinery by material within each cutaway
 // group. A separate layer owns the art so a new hang keeps the room intact.
 function layer() {
-  const resources = new Set(), materials = new Map(), maps = [], batches = new Map();
+  const meshes = [], resources = new Set(), materials = new Map(), maps = [], batches = new Map();
   function use(resource) {
     resources.add(resource);
     return resource;
@@ -327,6 +386,7 @@ function layer() {
   function add(parent, shape, surface, x, y, z) {
     const mesh = new THREE.Mesh(use(shape), finish(surface));
     mesh.position.set(x, y, z);
+    meshes.push(mesh);
     parent.add(mesh);
     return mesh;
   }
@@ -347,6 +407,7 @@ function layer() {
     batches.clear();
   }
   function release() {
+    meshes.forEach(mesh => mesh.removeFromParent());
     resources.forEach(item => item.dispose());
     maps.forEach(freeCanvas);
   }
@@ -409,7 +470,7 @@ function buildRoom(room, tiles, finishes, photos, compact) {
     const light = texture(horizontal(room, top), true);
     if (top) { light.repeat.y = -1; light.offset.y = 1; }
     const plane = new THREE.PlaneGeometry(w, d);
-    const material = finishes.material(plane, w, d, top ? room.ceiling : room.floor, light, !top);
+    const material = finishes.material(plane, w, d, top ? room.ceiling : room.floor, light, top ? 'ceiling' : 'floor');
     const mesh = add(top ? ceiling : scene, plane, material, 0, top ? h : 0, 0);
     mesh.rotation.x = top ? PI / 2 : -PI / 2;
     return mesh;
@@ -431,18 +492,24 @@ function buildRoom(room, tiles, finishes, photos, compact) {
     0, -.153, 0);
   base.rotation.x = -PI / 2;
   const lamp = use(new THREE.MeshBasicMaterial({ color: '#fffae9' }));
+  const repaint = [];
   const walls = room.walls.map((color, i) => {
     const group = new THREE.Group();
     scene.add(group);
     group.position.set(i === 1 || i === 2 ? w / 2 : -w / 2, 0, i < 2 ? -d / 2 : d / 2);
     group.rotation.y = -i * PI / 2;
+    group.updateMatrixWorld();
     const length = i % 2 ? d : w;
     const holes = room.openings.filter(o => o.wall === i);
     const lights = downlights(room, i);
     const shape = wallFace(length, h, holes);
     const paint = texture(wallMap(length, h, lights, photos[i], holes), true);
+    repaint.push(items => {
+      wallMap(length, h, lights, photos[i], holes, items, paint.image);
+      paint.needsUpdate = true;
+    });
     const surface = photos[i] ? new THREE.MeshBasicMaterial({ map: paint }) :
-      finishes.material(shape, length, h, color, paint, false);
+      finishes.material(shape, length, h, color, paint, 'wall');
     add(group, shape, surface, 0, 0, 0);
     box(group, length / 2, h, -.041, length + .08, .02, .09, trim);
     box(group, length / 2, h - .021, .014, length, .027, .031, bronze);
@@ -488,16 +555,41 @@ function buildRoom(room, tiles, finishes, photos, compact) {
     return group;
   });
   assemble();
-  let unhang;
+  let unhang, furniture, plaster, artKey, images = [], furnishings = [];
   return {
-    scene, walls, ceiling, floor, base, reflection,
-    updateArt(art, images) {
-      const old = unhang;
-      unhang = hang(walls, art, images);
-      old?.();
+    scene, walls, ceiling, floor, base, reflection, obstacles: [],
+    update(next, artImages) {
+      const key = JSON.stringify(next.art);
+      if (key !== artKey || next.art.some((_, i) => images[i] !== artImages[i])) {
+        const old = unhang;
+        unhang = hang(walls, next.art, artImages);
+        old?.();
+        artKey = key;
+        images = artImages.slice();
+      }
+      if (!!next.stucco !== !!plaster) {
+        plaster?.release();
+        plaster = next.stucco ? layer() : null;
+        if (plaster) stucco(next, walls, ceiling, plaster);
+      }
+      const items = next.furnishings ?? [];
+      if (JSON.stringify(items) === JSON.stringify(furnishings)) return;
+      furniture?.release();
+      furniture = layer();
+      this.obstacles = furnish(items, walls, scene, furniture, compact);
+      const light = floor.material.lightMap;
+      horizontal(room, false, items, light.image);
+      light.needsUpdate = true;
+      repaint.forEach((paint, wall) => {
+        if (items.some(f => f.wall === wall) || furnishings.some(f => f.wall === wall))
+          paint(items.filter(f => f.wall === wall));
+      });
+      furnishings = items.map(item => ({ ...item }));
     },
     release() {
       unhang?.();
+      furniture?.release();
+      plaster?.release();
       release();
     },
   };
@@ -513,7 +605,7 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
   const events = new AbortController();
   const listen = (element, type, fn) => element.addEventListener(type, fn, { signal: events.signal });
   let room, model, drag, destination, lost = false, disposed = false;
-  let shell, photos = [], ready = Promise.resolve();
+  let shell, finishKey, textures, photos = [], ready = Promise.resolve();
   let overview = false, yaw = 0, pitch = 0, orbit = .61, elevation = .69;
   const oldTouchAction = canvas.style.touchAction;
   const oldTabIndex = canvas.getAttribute('tabindex');
@@ -568,12 +660,12 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
     draw(overview ? plan : camera, overview, Math.round(w * scale), Math.round(h * scale));
   }
 
-  function place(position) {
+  function place(position, from) {
     const x = room.width / 2 - .19, z = room.depth / 2 - .19;
     position.x = clamp(position.x, -x, x);
     position.z = clamp(position.z, -z, z);
     position.y = min(1.56, room.height * .64);
-    return position;
+    return walkTarget(position, from, model.obstacles, x, z);
   }
   function aim() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -584,7 +676,7 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
     destination = null;
     camera.position.set(room.width * .17, 0, room.depth * .31);
     place(camera.position);
-    yaw = Math.atan2(room.width * .17, room.depth * .68);
+    yaw = Math.atan2(camera.position.x, camera.position.z + room.depth * .37);
     pitch = -.105;
     orbit = .61;
     elevation = .69;
@@ -596,7 +688,13 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
     const key = shellKey(next);
     const rebuild = shell !== key || next.walls.some((_, i) => photos[i] !== wallImages[i]);
     const current = rebuild ? buildRoom(next, tiles, finishes, wallImages, compact) : previous;
-    try { current.updateArt(next.art, artImages); }
+    const selected = JSON.stringify([next.wallFinish, next.floorFinish]);
+    try {
+      current.update(next, artImages);
+      if (rebuild || finishKey !== selected)
+        textures = finishes.apply(next, current.scene, events.signal, schedule);
+      finishKey = selected;
+    }
     catch (error) {
       if (rebuild) current.release();
       throw error;
@@ -607,20 +705,15 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
     photos = wallImages.slice();
     room = next;
     destination = null;
-    if (!previous) {
-      // The ceiling and walls share plaster. Redraw as each scan arrives,
-      // even if the other stalls. A capture only waits briefly for both.
-      ready = new Promise(resolve => {
-        const timer = setTimeout(resolve, 2700);
-        Promise.all([model.floor, model.ceiling].map(part =>
-          waitForSceneTextures(part, events.signal).then(schedule, schedule)
-        )).then(() => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
-      reset();
-    } else place(camera.position);
+    if (!previous) reset();
+    else place(camera.position);
+    // An export requested during a finish change must use the final scan or
+    // its fallback, and wait for a draw of the newest scene.
+    const newest = ready = textures.then(() => {
+      if (newest !== ready) return ready;
+      queue.cancel();
+      render(performance.now());
+    });
     schedule();
   }
   function mode(name) {
@@ -631,9 +724,10 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
   function move(forward, right) {
     if (!room || overview) return;
     destination = null;
+    const from = camera.position.clone();
     camera.position.x += cos(yaw) * right - sin(yaw) * forward;
     camera.position.z -= cos(yaw) * forward + sin(yaw) * right;
-    place(camera.position);
+    place(camera.position, from);
     schedule();
   }
 
@@ -646,7 +740,7 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
     ray.unproject(camera).sub(camera.position).normalize();
     const from = camera.position.clone();
     const distance = ray.y < -.04 ? min(3.5, -from.y / ray.y) : 1;
-    const to = place(from.clone().addScaledVector(ray, distance));
+    const to = place(from.clone().addScaledVector(ray, distance), from);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) camera.position.copy(to);
     else destination = { from, to, start: performance.now() };
     schedule();
