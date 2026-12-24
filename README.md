@@ -16,7 +16,7 @@ Live product: [lieuva.com](https://lieuva.com/)
 
 ## Toolchain and common commands
 
-Use Node `22.23.2` and npm `10.9.8`. Firebase rule tests also need Java `21.0.12+101`.
+Use Node `22.23.2` and npm `10.9.8`. Only the Firebase rule tests need Java. CI verifies the SHA-256 of the Temurin `21.0.12.1+1` archive before extraction. Room Lab and Blender run without Java.
 
 ```bash
 npm ci

@@ -22,8 +22,6 @@ jobs:
       CI: "true"
       NODE_VERSION: 22.23.2
       NPM_VERSION: 10.9.8
-      # setup-java matches Adoptium's catalog SemVer, not java.runtime.version.
-      JAVA_VERSION: 21.0.12+101.0.LTS
       FIREBASE_CLI_VERSION: 15.30.0
       FIREBASE_PROJECT_ID: virtualartplattform
       LIEUVA_PRODUCTION_ORIGIN: https://lieuva.com
@@ -44,11 +42,21 @@ jobs:
             firebase-cli/package-lock.json
 
       - name: Use the pinned Java emulator runtime
-        uses: actions/setup-java@f2beeb24e141e01a676f977032f5a29d81c9e27e # v5.1.0
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          check-latest: false
+        # Firebase emulators only. Pin the Linux x64 Temurin archive directly
+        # so verification does not depend on the live Adoptium version catalog.
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          release="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1"
+          archive=OpenJDK21U-jdk_x64_linux_hotspot_21.0.12.1_1.tar.gz
+          sha256=ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$archive" -o "$archive"
+          printf '%s  %s\n' "$sha256" "$archive" | sha256sum --strict --check -
+          mkdir temurin
+          tar -xzf "$archive" -C temurin --strip-components=1
+          echo "JAVA_HOME=$RUNNER_TEMP/temurin" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/temurin/bin" >> "$GITHUB_PATH"
 
       - name: Install locked dependencies
         run: |
