@@ -34,6 +34,10 @@ const plan = {
   walls: ["#ffeedd", "#dddddd", "#0ab1CD", "#fff333"], ceiling: "#eeeeee", floor: "#ddccaa",
   openings: [opening], art: [art],
 };
+const sofa = { kind: "sofa", wall: 0, x: 2, width: 2, height: 0.9, depth: 0.8, color: "#b8644d" };
+const furnished = {
+  ...plan, version: 2, stucco: true, floorFinish: "parquet", wallFinish: "limestone", furnishings: [sofa],
+};
 const save = { action: "save", id: randomUUID(), revision: 0, title: " Loft ", plan };
 const list = { action: "list" };
 const remove = { action: "delete", id: save.id, revision: 1 };
@@ -62,6 +66,54 @@ describe("private Room Lab profile rooms", () => {
     expect(await run(list)).toEqual(result);
     expect(await run(list, "mara")).toEqual({ rooms: [] });
     expect(memory.writes).toEqual([roomPath]);
+  });
+
+  it("lists both plan versions and preserves an explicitly emptied room without changing ownership", async () => {
+    await run(save);
+    const id = randomUUID();
+    await run({ ...save, id, plan: furnished });
+    expect((await run(list)).rooms.map((room) => room.plan)).toEqual([furnished, plan]);
+    const empty = { ...furnished, furnishings: [], stucco: false };
+    await run({ ...save, id, revision: 1, plan: empty });
+    expect((await run(list)).rooms.map((room) => room.plan)).toEqual([empty, plan]);
+    expect(await run(list, "mara")).toEqual({ rooms: [] });
+    await expect(run({ ...save, ownerUid, plan: furnished }, "mara")).rejects.toMatchObject({ code: "permission-denied" });
+    expect(memory.writes).toEqual([roomPath, roomPath, roomPath]);
+  });
+
+  it("keeps plan versions exact and refuses invalid furniture or private capture data", async () => {
+    const changes = [
+      { version: 1 }, { version: 3 }, { floorFinish: "url(photo)" }, { wallFinish: "walnut" },
+      { stucco: 1 }, { empty: true }, { ceilingPhoto: "data:image/jpeg;base64,abc" },
+      { furnishings: null }, { furnishings: [null] }, { furnishings: Array(13).fill(sofa) },
+      ...[
+        { photo: "data:image/jpeg;base64,abc" }, { y: 1 }, { kind: "other" }, { color: "red" },
+        { wall: 4 }, { wall: 1.5 }, { x: 0.9 }, { x: 4.1 }, { x: NaN }, { width: 0.09 },
+        { depth: 0.09 }, { height: 0.09 }, { height: 3 }, { depth: 3.1 }, { width: Infinity },
+      ].map((patch) => ({ furnishings: [{ ...sofa, ...patch }] })),
+    ];
+    for (const patch of changes)
+      await expect(run({ ...save, plan: { ...furnished, ...patch } })).rejects.toMatchObject({ code: "invalid-argument" });
+    expect(memory.writes).toHaveLength(0);
+  });
+
+  it("checks corner and opposite-wall footprints, doors, windows and low art", async () => {
+    const cabinet = { ...sofa, kind: "cabinet", wall: 3, x: 2.5, width: 1, depth: 1 };
+    const bed = { ...sofa, kind: "bed", wall: 2, x: 3, depth: 2.2 };
+    const table = { ...sofa, kind: "table", wall: 1, x: 2, width: 1 };
+    const window = { ...opening, kind: "window", wall: 0, height: 1, y: 1.25 };
+    for (const patch of [
+      { furnishings: [sofa, { ...cabinet, depth: 1.01 }], art: [] },
+      { furnishings: [sofa, { ...bed, depth: 2.21 }] },
+      { furnishings: [table] }, { furnishings: [cabinet] }, { openings: [window] },
+      { art: [{ ...art, wall: 3, x: 2.75 }], furnishings: [{ ...sofa, x: 1 }] },
+    ]) {
+      await expect(run({ ...save, plan: { ...furnished, ...patch } })).rejects.toMatchObject({ code: "invalid-argument" });
+    }
+    expect(memory.writes).toHaveLength(0);
+    // Exact footprint contact and furniture below the sill are allowed.
+    const valid = { ...furnished, art: [], openings: [{ ...window, y: 1.5 }], furnishings: [sofa, cabinet, bed] };
+    expect((await run({ ...save, plan: valid })).rooms[0].plan).toEqual(valid);
   });
 
   it("requires a verified account and a matching owner even when switching accounts", async () => {

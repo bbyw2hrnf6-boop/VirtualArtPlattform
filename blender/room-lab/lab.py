@@ -45,6 +45,56 @@ def unique_keys(items):
 
 MAX_BYTES = 65536
 
+# Base roughness in scene/roomFinishes.ts. Keep the plan's own sRGB tints.
+FLOORS = {"oak": .48, "walnut": .46, "parquet": .47, "concrete": .42, "marble": .28, "terrazzo": .41}
+WALLS = {"chalk": .89, "limestone": .86, "warm": .90, "travertine": .73, "charcoal": .80}
+
+
+def footprint(room, obj, depth):
+    """Clockwise floor coordinates from the front left, as in room-lab/model.mjs."""
+    w, d = room["width"], room["depth"]
+    a, b = obj["x"] - obj["width"]/2, obj["x"] + obj["width"]/2
+    return ((a, 0, b, depth), (w-depth, a, w, b),
+            (w-b, d-depth, w-a, d), (0, d-b, depth, d-a))[obj["wall"]]
+
+
+def validate_details(room):
+    if type(room["stucco"]) is not bool:
+        raise ValueError("Expected a boolean for stucco")
+    for key, choices in [("floorFinish", FLOORS), ("wallFinish", WALLS)]:
+        if not isinstance(room[key], str) or room[key] not in choices:
+            raise ValueError(f"Unknown {key}")
+    items = room["furnishings"]
+    if not isinstance(items, list) or len(items) > 12:
+        raise ValueError("Expected at most 12 furnishings")
+    occupied = []
+    for obj in items:
+        fields(obj, "kind wall x width height depth color")
+        if obj["kind"] not in ("sofa", "cabinet", "table", "bed"):
+            raise ValueError("Unsupported furniture")
+        color(obj["color"])
+        i = obj["wall"]
+        if type(i) is not int or not 0 <= i < 4:
+            raise ValueError("Invalid wall index")
+        spans = (room["width"], room["depth"])
+        length = spans[i % 2]
+        half = number(obj["width"], .1, length + 2e-6) / 2
+        number(obj["x"], half - 1e-6, length - half + 1e-6)
+        height = number(obj["height"], .1, room["height"])
+        depth = number(obj["depth"], .1, spans[1 - i % 2])
+        box = footprint(room, obj, depth)
+        left, top, right, bottom = box
+        if any(left < c-1e-6 and right > a+1e-6 and top < d-1e-6 and bottom > b+1e-6
+               for a, b, c, d in occupied):
+            raise ValueError("Overlapping furniture")
+        for other in room["openings"] + room["art"]:
+            if other["y"] - other["height"]/2 >= height:
+                continue
+            a, b, c, d = footprint(room, other, .03)
+            if left < c and right > a and top < d and bottom > b:
+                raise ValueError("Furniture obstructs a door, window or artwork")
+        occupied.append(box)
+
 
 def read_room(path):
     """Only parse a bounded, stable snapshot of a regular file."""
@@ -59,9 +109,11 @@ def read_room(path):
         if len(raw) != meta.st_size or meta.st_mtime_ns != os.fstat(stream.fileno()).st_mtime_ns:
             raise ValueError("Room file changed during read")
     r = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
-    fields(r, "version width depth height walls floor ceiling openings art")
-    if type(r["version"]) is not int or r["version"] != 1:
+    version = r.get("version") if isinstance(r, dict) else None
+    if type(version) is not int or version not in (1, 2):
         raise ValueError("Unsupported room version")
+    extra = " furnishings stucco floorFinish wallFinish" if version == 2 else ""
+    fields(r, "version width depth height walls floor ceiling openings art" + extra)
     w = number(r["width"], 1.5, 30)
     d = number(r["depth"], 1.5, 30)
     h = number(r["height"], 2, 6)
@@ -92,6 +144,8 @@ def read_room(path):
                    for xx, yy, aa, bb in occupied[i]):
                 raise ValueError(f"Overlapping placements on wall {i}")
             occupied[i].append((x, y, a, b))
+    if version == 2:
+        validate_details(r)
     return r
 
 
@@ -101,12 +155,62 @@ class Box(NamedTuple):
     size: tuple
     finish: str
     glow: float = 0
+    roughness: float = .72
+
+
+def furniture(obj, piece):
+    """Local component sizes and centres as fractions of the validated envelope."""
+    w, h, d = obj["width"], obj["height"], obj["depth"] - .03
+    kind, paint = obj["kind"], obj["color"]
+
+    def block(label, x, y, z, width, height, depth, tone=paint):
+        piece(kind.title() + label, obj["x"] + x*w, y*h, .03 + z*d, width*w, height*h, depth*d, tone)
+
+    foot = .92 if kind == "table" else min(.14, .135/h)
+    leg = min(.075, .07/w, .14*d/w)
+    for side in (-1, 1):
+        for end in (-1, 1):
+            block("Foot", side*.41, foot/2, .5 + end*.38, leg, foot, leg*w/d,
+                  paint if kind == "table" else "#694730")
+    if kind == "table":
+        block("Apron", 0, .87, .5, .82, .1, .77, "#694730")
+        block("Top", 0, .96, .5, 1, .08, 1)
+    elif kind == "cabinet":
+        block("Body", 0, (.96+foot)/2, .45, 1, .96-foot, .9, "#594633")
+        block("Top", 0, .98, .5, 1, .04, 1)
+        panels = min(8, max(1, round(w/.49)))
+        for j in range(panels):
+            x = (j+.5)/panels - .5
+            block("Door", x, (.96+foot)/2, .93, .97/panels, .94-foot, .06)
+            block("Handle", x, .82, .98, .28/panels, .018, .04, "#d9af72")
+    elif kind == "bed":
+        block("Headboard", 0, (1+foot)/2, .04, 1, 1-foot, .08)
+        block("Base", 0, (.34+foot)/2, .54, .99, .34-foot, .92)
+        block("Mattress", 0, .43, .535, .97, .18, .90, "#eadeca")
+        block("Cover", 0, .58, .67, 1, .12, .66, "#f4eee3")
+        block("Fold", 0, .67, .39, 1, .06, .10, "#e5d6c5")
+        count = 2 if w > 1.2 else 1
+        for j in range(count):
+            block("Pillow", (j+.5)/count-.5, .60, .21, .85/count, .16, .22, "#fffaf0")
+    else:
+        arm = min(.125, .19/w)
+        block("Base", 0, (.35+foot)/2, .5, 1, .35-foot, .96)
+        block("Back", 0, .62, .09, 1, .54, .18)
+        for side in (-1, 1):
+            block("Arm", side*(1-arm)/2, .53, .59, arm, .36, .82)
+        seats = min(5, max(1, round(w*(1-2*arm)/.72)))
+        width = (1-2*arm)/seats
+        for j in range(seats):
+            x = (j+.5-seats/2)*width
+            block("Seat", x, .45, .59, width*.984, .20, .82)
+            block("Cushion", x, .775, .29, width*.984, .45, .22)
 
 
 def geometry(room):
     """Build the same closed, axis-aligned solids for Cycles and the CPU proof."""
     w, d, h = room["width"], room["depth"], room["height"]
-    boxes = [Box("Floor", (0, -.05, 0), (w, .1, d), room["floor"]),
+    boxes = [Box("Floor", (0, -.05, 0), (w, .1, d), room["floor"],
+                 roughness=FLOORS.get(room.get("floorFinish"), .38)),
              Box("Ceiling", (0, h + .05, 0), (w, .1, d), room["ceiling"])]
     for i, paint in enumerate(room["walls"]):
         length = (w, d)[i % 2]
@@ -116,7 +220,8 @@ def geometry(room):
             centers = [(u - w/2, v, -d/2 + inset), (w/2 - inset, v, u - d/2),
                        (w/2 - u, v, d/2 - inset), (-w/2 + inset, v, d/2 - u)]
             size = (width, height, thickness) if i % 2 == 0 else (thickness, height, width)
-            boxes.append(Box(f"{i}_{label}_{len(boxes):03}", centers[i], size, finish, glow))
+            roughness = WALLS.get(room.get("wallFinish"), .72) if label == "Wall" else .72
+            boxes.append(Box(f"{i}_{label}_{len(boxes):03}", centers[i], size, finish, glow, roughness))
 
         holes = [o for o in room["openings"] if o["wall"] == i]
         # Cut wall slabs around the exact aperture instead of painting on a decal.
@@ -155,6 +260,23 @@ def geometry(room):
             else:
                 piece("Frame", x, y, .018, a, b, .036, dark)
                 piece("Art", x, y, .039, a-2*rim, b-2*rim, .006, o["color"])
+        for obj in room.get("furnishings", []):
+            if obj["wall"] == i:
+                furniture(obj, piece)
+        if room.get("stucco"):
+            # Successive bands meet at the corners without overlapping in plan.
+            previous = 0
+            for drop, inset in [(.016, .182), (.042, .134), (.070, .095), (.119, .054), (.157, .025)]:
+                piece("Cornice", length/2, h-(drop+previous)/2, inset/2,
+                      length - 2*inset*(i % 2), drop-previous, inset, "#fbf7f0")
+                previous = drop
+    if room.get("stucco"):
+        scale = min(1.25, w/2, d/2, h/2.8)
+        previous = 0
+        for n, (side, drop) in enumerate([(.69, .01), (.57, .03), (.49, .045), (.26, .06), (.11, .084)]):
+            boxes.append(Box(f"Stucco_Centre_{n}", (0, h-scale*(drop+previous)/2, 0),
+                             (side*scale, (drop-previous)*scale, side*scale), "#fbf7f0"))
+            previous = drop
     return boxes
 
 
@@ -218,7 +340,7 @@ def blender_build(bpy, room, boxes, out, width, samples):
         mesh.from_pydata([(i*x, j*z, k*y) for i, j, k in CORNERS], [], FACES)
         mesh.update()
         obj = link(box.name, mesh, box.center)
-        key = box.finish, box.glow, box.name == "Floor"
+        key = box.finish, box.glow, box.roughness
         if key not in materials:
             rgba = (*linear(box.finish), 1)
             mat = bpy.data.materials.new(box.finish)
@@ -226,7 +348,7 @@ def blender_build(bpy, room, boxes, out, width, samples):
             mat.use_nodes = True
             shader = mat.node_tree.nodes.get("Principled BSDF")
             shader.inputs["Base Color"].default_value = rgba
-            shader.inputs["Roughness"].default_value = .38 if key[2] else .72
+            shader.inputs["Roughness"].default_value = box.roughness
             if box.glow:
                 emission = "Emission Color" if "Emission Color" in shader.inputs else "Emission"
                 shader.inputs[emission].default_value = rgba
@@ -281,13 +403,13 @@ def preview_glb(boxes, path):
     }
     cache = {}
     for box in boxes:
-        key = box.finish, box.glow, box.name == "Floor"
+        key = box.finish, box.glow, box.roughness
         if key not in cache:
             i = cache[key] = len(cache)
             rgb = linear(box.finish)
             doc["materials"].append({
                 "pbrMetallicRoughness": {"baseColorFactor": rgb+[1], "metallicFactor": 0,
-                                         "roughnessFactor": .38 if key[2] else .72},
+                                         "roughnessFactor": box.roughness},
                 "emissiveFactor": rgb if box.glow else [0]*3,
             })
             doc["meshes"].append({"primitives": [{

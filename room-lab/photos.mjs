@@ -92,13 +92,15 @@ export function captures(notice, change) {
       if(s && s.image!==prior)b.prepend(s.image);
       progress[i].classList.toggle('filled',i<total);
     });
+    $('startScan').hidden=$('otherWays').hidden=!!slot;
+    $('scale').hidden=$('instruction').hidden=$('face').hidden=!slot;
     $('position').value=String(current);
     $('snap').disabled=$('pick').disabled=$('native').disabled=reading || total===8;
     $('scale').disabled=reading || !total;
     $('count').textContent=total+' of 8 photos';
     $('guide').toggleAttribute('hidden',!!slot);
     $('frame').hidden=$('markTools').hidden=$('layout').hidden=!slot;
-    $('counter').textContent=slot?`${names[current]} · Photo ${series.indexOf(slot)+1}`:'360°';
+    $('counter').textContent=slot?`${names[current]} · Photo ${series.indexOf(slot)+1}`:'4 walls + ceiling';
     $('face').textContent=!slot ? headline : total<8 ? 'Your photo series' : 'Your room layout';
     $('instruction').textContent=!slot?intro:adjusted?'Using your adjustments. Adding more photos will sort the series again.':
       certain?'The wall and corner views line up. Check the preview or continue to scale.':

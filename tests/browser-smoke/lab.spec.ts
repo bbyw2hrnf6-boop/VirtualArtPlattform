@@ -166,3 +166,84 @@ test('Room Lab releases the camera on cancel and after eight consecutive shots',
   await page.locator('#scale').tap();
   await expect(page.locator('#scaleStep')).toBeVisible();
 });
+
+test('guided room review keeps openings and finishes when emptying and reopening the room', async ({page}) => {
+  const unexpected:string[]=[];
+  page.on('pageerror',error=>unexpected.push(error.message));
+  page.on('request',request=>{if(request.method()!=='GET')unexpected.push(request.method());});
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'mediaDevices',{value:{
+      getUserMedia:async()=>{throw new DOMException('Denied','NotAllowedError');},
+    }});
+  });
+  await page.goto('/room-lab/');
+  const images=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=640;canvas.height=400;
+    const c=canvas.getContext('2d')!;
+    return ['#cec5b6','#b0c1ba','#eee3d2','#e1e2d2','#fcf6ed'].map((colour,i)=>{
+      c.fillStyle=colour;c.fillRect(0,0,640,400);
+      if(i<4) {
+        c.fillStyle='#fffcf0';c.fillRect(0,0,640,32);
+        c.fillStyle='#916845';c.fillRect(0,360,640,40);
+      }
+      if(i===0) {
+        c.fillStyle='#735244';c.fillRect(70,110,110,250);
+        c.fillStyle='#ffffff';c.fillRect(360,80,170,155);
+      }
+      if(i===1) {c.fillStyle='#455a6d';c.fillRect(135,254,338,106);}
+      if(i===2) {c.fillStyle='#643f24';c.fillRect(100,160,160,200);}
+      if(i===3) {c.fillStyle='#ffffff';c.fillRect(180,120,230,142);}
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+  });
+  await page.locator('#startGuide').tap();
+  const guide=page.getByRole('dialog',{name:'Guided room scan'});
+  await expect(guide.getByText(/Live camera unavailable/)).toBeVisible();
+  for(const [i,title] of ['At A, face B','At B, face A','At C, face D','At D, face C','Look up'].entries()) {
+    await expect(guide.getByRole('heading')).toHaveText(title);
+    await guide.locator('input[type=file]:not([capture])').setInputFiles({
+      name:'private-'+i+'.png',mimeType:'image/png',buffer:Buffer.from(images[i],'base64'),
+    });
+  }
+  await guide.getByText('Use 5 photos').tap();
+  await expect(page.locator('#modelActions')).toBeVisible();
+  await expect(page.locator('#explore')).toBeHidden();
+  await expect(page.locator('#placements button')).toHaveCount(5);
+  await page.locator('#rotate').tap();
+  await page.locator('#placements button').filter({hasText:'sofa'}).tap();
+  await page.locator('#detail-depth').fill('0.78');
+  await page.locator('#itemForm button[type=submit]').tap();
+  await page.locator('#stucco').setChecked(true);
+  await page.locator('#approximate').check();
+  await page.locator('#build').tap();
+  await expect(page.locator('#scene')).toBeVisible();
+  await page.locator('#surfaces summary').tap();
+  await page.locator('#floorFinish').selectOption('walnut');
+  const savePlan=async()=>{
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#save').tap()]);
+    const json=await readFile(await download.path(),'utf8');
+    expect(json).not.toMatch(/data:image|blob:|private-|signature|prompt/i);
+    return JSON.parse(json);
+  };
+  const full=await savePlan();
+  expect(full).toMatchObject({version:2,stucco:true,floorFinish:'walnut'});
+  expect(full.furnishings).toContainEqual(expect.objectContaining({kind:'sofa',wall:2,depth:.78}));
+  expect(full.openings).toHaveLength(3);
+  await page.locator('#emptyRoom').tap();
+  expect(await savePlan()).toEqual({...full,furnishings:[]});
+  await page.locator('#emptyRoom').tap();
+  await page.locator('#add').tap();
+  await expect(page.locator('#problem')).toBeEmpty();
+  await expect(page.locator('#items .item')).toHaveCount(4);
+  await page.reload();
+  await page.locator('#plan').setInputFiles({
+    name:'Room.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(full)),
+  });
+  await expect(page.locator('#placements button')).toHaveCount(5);
+  await page.locator('#build').tap();
+  await expect(page.locator('#emptyRoom')).toBeVisible();
+  expect(await savePlan()).toEqual(full);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  expect(unexpected).toEqual([]);
+});

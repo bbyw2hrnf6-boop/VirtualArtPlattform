@@ -69,6 +69,7 @@ console.log('LIEUVA performance budget (Firebase/account services lazy; bounded 
 console.table({
   'main JS gzip': { bytes: totals.jsGzip, ceiling: PERFORMANCE_RELEASE_CEILINGS.jsGzip, target: PERFORMANCE_TARGETS.jsGzip },
   'main CSS gzip': { bytes: totals.cssGzip, ceiling: PERFORMANCE_RELEASE_CEILINGS.cssGzip, target: PERFORMANCE_TARGETS.cssGzip },
+  'Room Lab capture JS': { bytes: lab.captureGzip, ceiling: ROOM_LAB_CEILINGS.captureGzip, target: '-' },
   'Room Lab JS gzip': { bytes: lab.jsGzip, ceiling: ROOM_LAB_CEILINGS.jsGzip, target: '-' },
   'Room Lab CSS gzip': { bytes: lab.cssGzip, ceiling: ROOM_LAB_CEILINGS.cssGzip, target: '-' },
   'largest lazy JS gzip': { bytes: totals.largestLazyGzip, ceiling: PERFORMANCE_RELEASE_CEILINGS.largestLazyGzip, target: PERFORMANCE_TARGETS.largestLazyGzip },

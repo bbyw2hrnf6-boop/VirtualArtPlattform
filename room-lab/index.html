@@ -14,16 +14,17 @@
 <main>
   <nav aria-label="Room steps">
     <button data-step="0" aria-current="step">01　Photos</button>
-    <button data-step="1">02　Scale</button>
-    <button data-step="2">03　Explore</button>
+    <button data-step="1">02　Review</button>
+    <button data-step="2">03　Studio</button>
   </nav>
   <p id="notice" role="status" hidden></p>
+  <section id="guidedCapture" hidden></section>
   <section id="photos">
-    <div class="heading"><h1 tabindex="-1">Room <i>Lab</i></h1><p>Take up to eight overlapping photos. Room Lab sorts them into a walkable room on this device.</p></div>
+    <div class="heading"><h1 tabindex="-1">Room <i>Lab</i></h1><p>Scan four walls and the ceiling. Check the model, then step inside your room.</p></div>
     <div class="grid">
       <div>
         <div class="stage">
-          <svg id="guide" viewBox="0 0 480 320" role="img" aria-label="Photograph the room in one continuous turn">
+          <svg id="guide" viewBox="0 0 480 320" role="img" aria-label="A rectangular room with four walls and a ceiling">
             <defs>
               <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".7" fill="#82897c"/></pattern>
               <pattern id="boards" width="25" height="25" patternTransform="matrix(1 .47 -1 .47 0 0)" patternUnits="userSpaceOnUse"><path d="M25 0 H0 V25" fill="none" stroke="#969b8b" stroke-width="1"/></pattern>
@@ -41,13 +42,12 @@
               <path d="M42 190v8l196 92 200-94v-8M238 282v8"/>
             </g>
             <g fill="#d9ff43" stroke="#d9ff43">
-              <ellipse cx="240" cy="189" rx="100" ry="47" fill="none" stroke-width="2" stroke-dasharray="4 4"/>
-              <circle cx="140" cy="189" r="5"/><circle cx="169" cy="156" r="5"/>
-              <circle cx="240" cy="142" r="5"/><circle cx="311" cy="156" r="5"/>
-              <circle cx="340" cy="189" r="5"/><circle cx="311" cy="222" r="5"/>
-              <circle cx="240" cy="236" r="5"/><circle cx="169" cy="222" r="5"/>
-              <path d="M228 202 240 172 252 202 240 197Z"/>
-              <path d="M277 140 291 148 275 152Z"/>
+              <path d="M319 219L165 148m5 14-5-14 14-5" stroke-width="2.5" fill="none"/>
+              <circle cx="319" cy="219" r="6"/>
+              <g text-anchor="middle" stroke="none" font-weight="800" font-size="17">
+                <text x="142" y="106">B</text><text x="341" y="106">D</text>
+                <text x="142" y="217">C</text><text x="341" y="217">A</text>
+              </g>
             </g>
           </svg>
           <div id="frame" hidden><canvas id="photo"></canvas></div>
@@ -59,10 +59,17 @@
         </div>
       </div>
       <div class="panel">
-        <h2 id="face">One turn, eight photos</h2>
-        <p id="instruction">Start facing any wall. Turn right a little after every shot. Keep a little of the previous view in frame, including the floor and ceiling.</p>
+        <div id="startScan">
+          <h2>Five guided photos</h2>
+          <p>Start against any wall. We’ll show you where to stand and what to frame for each shot.</p>
+          <button class="primary" id="startGuide">Start guided camera　→</button>
+          <p class="small">For rectangular rooms. Your photos stay in this tab.</p>
+        </div>
+        <h2 id="face" hidden>One turn, eight photos</h2>
+        <p id="instruction" hidden>Start facing any wall. Turn right a little after every shot. Keep a little of the previous view in frame, including the floor and ceiling.</p>
+        <div class="strip" id="otherWays">Or use a series of overlapping photos</div>
         <div class="row">
-          <button id="snap" class="dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Start camera</button>
+          <button id="snap" class="dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> 360° camera</button>
           <button id="pick">Choose photos</button>
         </div>
         <input hidden id="camera" type="file" capture="environment" accept="image/*">
@@ -81,7 +88,7 @@
             <button id="sort">Sort automatically again</button>
           </details>
         </div>
-        <details><summary>How to get the best match</summary>
+        <details><summary>How to take a 360° series</summary>
           <p>Use 1× in landscape. Stand near the centre, hold your phone level and take one lap. Try one photo every 45°. Include the join between neighbouring walls. Use even light and avoid mirrors, moving people and zoom.</p>
           <p>Choose photos together or use the camera. We look for matching details, colours and wall edges. The first wall we find becomes the front. If the views look alike, shot order helps us place them.</p>
           <p>Room Lab estimates a rectangular shell. Enter at least one real measurement. Check proposed wall outlines and openings if needed. Furniture in photos stays flat.</p>
@@ -93,30 +100,41 @@
     </div>
   </section>
   <section id="scaleStep" hidden>
-    <div class="heading"><h1 tabindex="-1">Set the <i>scale</i></h1><p>A known length anchors the wall estimates. Enter all three dimensions for the closest match.</p></div>
+    <div class="heading"><h1 tabindex="-1">Check your <i>room</i></h1><p>Check the measurements. Enter one known length to improve the scale.</p></div>
     <div class="grid">
       <div>
         <div class="stage"><svg id="draft" viewBox="0 0 480 320" role="img" aria-label="Measured floor plan"></svg></div>
+        <div id="modelActions" class="row" hidden><button id="rotate">Rotate model ↻</button><button id="retakeGuide">Review photos</button></div>
+        <p id="sceneDescription" class="small" role="status"></p>
         <div id="colours"></div>
         <p id="basis"></p>
       </div>
       <div class="panel">
+        <div id="dims" class="row"></div>
+        <details id="sizes"><summary>Enter dimensions as text</summary>
         <label for="prompt">Describe the size</label>
         <textarea id="prompt" rows="2" maxlength="400" placeholder="4,5 m breit, 5 m lang, 2,7 m hoch"></textarea>
         <p class="small">DE · EN · NL　Use metres or cm, e.g. 4.5 × 5 × 2.7 m. We only read measurements.</p>
         <button id="read">Apply measurements</button>
-        <div id="dims" class="row"></div>
+        </details>
         <div class="row"><button id="clear" class="link">Use photo estimates</button><button id="restore" class="link">Restore last size</button></div>
+        <div id="checkModel" hidden>
+          <label class="texture"><input type="checkbox" id="stucco"> Decorative ceiling plaster</label>
+          <div id="placements"></div>
+          <button id="extend">Add a door, window or furniture</button>
+          <p id="reviewHelp" class="small">These are suggestions. Check the outlines and large furniture. Small objects are left out.</p>
+        </div>
         <label class="texture"><input id="texture" type="checkbox"> Project wall photos in 3D</label>
         <p id="textureHelp" class="small"></p>
         <div id="suggestions"></div>
+        <label class="texture" id="acceptDefault" hidden><input type="checkbox" id="approximate"> Use approximate dimensions for now</label>
         <button id="build" class="primary">Enter room　→</button>
         <button data-step="0" class="link">← Edit photos</button>
       </div>
     </div>
   </section>
   <section id="explore" hidden>
-    <div class="heading"><h1 tabindex="-1">Your <i>room</i></h1><p id="summary"></p></div>
+    <div class="heading"><h1 tabindex="-1">Room <i>Studio</i></h1><p id="summary"></p></div>
     <div class="grid">
       <div>
         <div id="viewport" class="stage">
@@ -130,6 +148,16 @@
         <div id="proofs" class="row"></div>
       </div>
       <div class="panel">
+        <p id="renderState" role="status" hidden></p>
+        <button id="emptyRoom" class="dark" hidden>Empty room</button>
+        <details id="surfaces"><summary>Walls, floor &amp; ceiling</summary>
+          <div class="row">
+            <label>Walls<select id="wallFinish"><option value="chalk">Chalk</option><option value="limestone">Limestone</option><option value="warm">Clay</option><option value="travertine">Travertine</option><option value="charcoal">Charcoal</option></select></label>
+            <label>Floor<select id="floorFinish"><option value="oak">Oak</option><option value="walnut">Walnut</option><option value="parquet">Parquet</option><option value="concrete">Concrete</option><option value="marble">Marble</option><option value="terrazzo">Terrazzo</option></select></label>
+          </div>
+          <div id="studioPaint"></div>
+          <label class="texture"><input type="checkbox" id="studioStucco"> Decorative ceiling plaster</label>
+        </details>
         <div id="profileBar">
           <button id="profile" class="dark" aria-haspopup="dialog">Save to profile</button>
           <p id="saved" role="status" class="small"></p>
@@ -153,12 +181,25 @@
           <p>Save the Room-…json plan to that folder. Blender creates two renders, a .blend and a GLB on the Mac. Open the output folder in Files to see them. See README for setup.</p>
           <button id="share">Send plan to Files</button>
         </details>
-        <p class="small">Plans keep sizes, colours and placements. Photos and artwork images stay in this tab. Closing it clears them. No Studio draft is changed.</p>
+        <p class="small">Save the current room, including visible furniture, finishes, trim and art positions. Photos and artwork images stay in this tab. Your other Studio drafts are unchanged.</p>
         <button class="link" data-step="1">← Edit room</button>
       </div>
     </div>
   </section>
 </main>
+<dialog id="itemDialog" aria-labelledby="itemTitle">
+  <form id="itemForm">
+    <h2 id="itemTitle">Room detail</h2>
+    <div class="row">
+      <label>Type<select id="detailKind"><option value="door">Door</option><option value="window">Window</option><option value="sofa">Sofa</option><option value="cabinet">Cabinet</option><option value="table">Table</option><option value="bed">Bed</option></select></label>
+      <label>Wall<select id="detailWall"></select></label>
+    </div>
+    <div id="detailFields"></div>
+    <p role="alert" id="detailError"></p>
+    <button class="primary" type="submit">Apply</button>
+    <div class="row"><button type="button" class="link" id="removeDetail">Remove</button><button type="button" class="link" id="cancelDetail">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="profileDialog" aria-labelledby="profileHeading">
   <form id="profileForm">
     <span class="tag">Private · My Spaces</span>
@@ -166,7 +207,7 @@
     <p id="profileStatus" role="status"></p>
     <div id="profileFields" hidden>
       <label>Room name<input id="roomTitle" maxlength="70" autocomplete="off" placeholder="My room"></label>
-      <p class="small">Only you can open this plan. It keeps dimensions, finishes, doors, windows and artwork positions. Photos, art files and your description stay on this device. Art reopens as colour swatches.</p>
+      <p class="small">Only you can open this plan. It keeps dimensions, finishes, openings, visible furniture, ceiling trim and art positions. Photos, art files and your description stay on this device. Art reopens as colour swatches.</p>
     </div>
     <a class="button" id="login" target="_blank" rel="noopener" href="../?accountSection=rooms#/account" hidden>Open LIEUVA account ↗</a>
     <button class="primary" id="commitRoom" type="submit">Save privately</button>
