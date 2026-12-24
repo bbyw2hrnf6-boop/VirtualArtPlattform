@@ -26,12 +26,14 @@ export function scanPhotos(walls,ceiling) {
 }
 
 export function review(scan, initial) {
-  const details=scan.saved ? {...scan.saved,furniture:scan.saved.furnishings} :
-    detectScene(initial,scan.slots,scan.ceiling);
+  const details=scan.saved ?? detectScene(initial,scan.slots,scan.ceiling);
   initial.ceiling=details.ceiling;
   const sizes={...initial}; delete sizes.sources;
   let plan={version:1,...sizes,art:scan.saved?.art||[],openings:[]}, turn=0, editing;
-  let {openings,furniture}=suggestions(plan,details);
+  // A validated file is already a confirmed model. Filter only new guesses.
+  let {openings,furniture}=scan.saved ?
+    {openings:[...details.openings],furniture:[...details.furnishings]} : suggestions(plan,details);
+  let stored=[];
   plan.openings=openings;
   $('stucco').checked=details.stucco;
   const fields={};
@@ -119,6 +121,7 @@ export function review(scan, initial) {
       plan.art=resizePlan(plan,sizes).art;
       plan.openings=plan.openings.map(fit);
       furniture=furniture.map(fit);
+      stored=stored.map(fit);
     }
     plan={...plan,...sizes};
     draw();
@@ -126,6 +129,16 @@ export function review(scan, initial) {
   draw();
   return {
     resize, draw, get plan(){return plan;}, get items(){return furniture;},
+    get hasStored(){return !!stored.length;},
+    toggle(room) {
+      // Validate against any openings and art added since the room was emptied.
+      const next=stored.length ? [...stored,...furniture] : [];
+      const error=modelProblem(room,next);
+      if (error) return error;
+      stored=stored.length ? [] : furniture;
+      furniture=next;
+      return '';
+    },
     restore(room) {plan={...room};draw();},
     problem:()=>modelProblem(plan,furniture),
     dispose() {

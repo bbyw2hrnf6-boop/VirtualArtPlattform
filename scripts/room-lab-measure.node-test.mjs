@@ -141,3 +141,9 @@ test('Room Lab opening hints use marked wall coordinates and reject ambiguous sh
   assert.equal(suggestOpening(pair, wall), null);
   assert.equal(suggestOpening(front, null), null);
 });
+
+test('reopening a measured room retains millimetres at its boundaries',()=>{
+  const sizes={width:4.004,depth:3.895,height:2.776};
+  const room=estimateRoom([],sizes);
+  for (const key of Object.keys(sizes)) assert.equal(room[key],sizes[key]);
+});

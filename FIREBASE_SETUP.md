@@ -10,7 +10,7 @@ LIEUVA uses Anonymous, Email/Password, and Google Authentication; Firestore for 
 
 Hosting permits same-origin video capture on the Room Lab document only. Check the effective `Permissions-Policy` on `/room-lab/` and `/room-lab/index.html` after deployment. Camera access stays disabled on `/`, and microphone and location remain disabled throughout. Image analysis runs in the tab.
 
-Private Room Lab plans use the App Check callable `manageMyLieuvaRoomPlans`. A verified account can list, save or delete only its own plans at `profiles/{uid}/private/roomPlans`. Keep direct browser access denied. Use the paired Functions and Hosting release. Check that My Spaces opens a plan on a second device and that saving an older revision offers to save a copy. Use synthetic plans and authorised test accounts only.
+Private Room Lab plans use the App Check callable `manageMyLieuvaRoomPlans`. A verified account can list, save or delete only its own plans at `profiles/{uid}/private/roomPlans`. Keep direct browser access denied. Use the paired Functions and Hosting release. Once a v2 plan has been saved, retain Functions support for both v1 and v2 even during a rollback. A v1-only reader rejects a mixed collection and prevents the owner from accessing any of their plans. Check that My Spaces opens a plan on a second device and that saving an older revision offers to save a copy. Use synthetic plans and authorised test accounts only.
 
 | Service | Purpose |
 | --- | --- |

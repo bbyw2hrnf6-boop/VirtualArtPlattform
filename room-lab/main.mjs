@@ -23,12 +23,12 @@ function notice(message) {
 let room, viewer, estimate, specified = {}, artImages = [], wallImages = [];
 let step = 0, working = false, picked = null, usePhotos = false;
 let photosChanged = false;
-let scan, reviewModel, reviewTools, empty = false, drawing = 0;
+let scan, reviewModel, reviewTools, drawing = 0;
 const wallLabel = i => scan ? 'Wall '+letters[i] : faces[i];
 function resetDecor() {
   $('wallFinish').value='chalk';
   $('floorFinish').value='oak';
-  $('studioStucco').checked=empty=false;
+  $('studioStucco').checked=false;
   $('approximate').checked=false;
   $('texture').checked=false;
   $('hang').textContent='Choose art';
@@ -46,7 +46,7 @@ function startGuide() {
   notice('');
   mountGuide($('guidedCapture'),{
     walls:scan?.walls, ceiling:scan?.ceiling,
-    onCancel:()=>$(scan?'retakeGuide':'startGuide').focus(),
+    onCancel:()=>$(step===2?'scene':scan?'retakeGuide':'startGuide').focus(),
     async onComplete(walls,ceiling) {
       if (scan && scan.ceiling===ceiling && walls.every((image,i)=>image===scan.walls[i])) return;
       if (scan && !confirm('Use the new photos? This replaces the model and any decoration changes.')) return;
@@ -175,6 +175,7 @@ function scaleView(fresh = false) {
   if (scan && !reviewModel) reviewModel=reviewTools.review(scan,estimate);
   $('modelActions').hidden=$('checkModel').hidden=!scan;
   $('retakeGuide').hidden=!!scan?.saved;
+  $('returnPhotos').textContent=scan?'Start another room':'← Edit photos';
   $('reviewHelp').textContent=scan?.saved ? 'Edit any item before rendering.' :
     'These are estimates. Check the openings and furniture sizes, especially depth. Small objects are left out.';
   $('texture').parentElement.hidden=$('textureHelp').hidden=!!scan;
@@ -242,7 +243,7 @@ function portablePlan() {
   const stucco=$('studioStucco').checked;
   const wallFinish=$('wallFinish').value, floorFinish=$('floorFinish').value;
   if (!room || (!scan && !stucco && wallFinish==='chalk' && floorFinish==='oak')) return room;
-  return {...room,version:2,furnishings:empty?[]:reviewModel?.items??scan?.saved?.furnishings??[],
+  return {...room,version:2,furnishings:reviewModel?.items??scan?.saved?.furnishings??[],
     stucco,wallFinish,floorFinish};
 }
 async function load(plan,record) {
@@ -271,12 +272,7 @@ async function load(plan,record) {
   $('prompt').value = '';
   $('texture').checked = false;
   toScale();
-  if (record) {
-    // Keep imported millimetre precision when the editor first opens the room.
-    Object.assign(estimate,specified);
-    for (const k of dimensions) controls[k].input.value = plan[k];
-    enter();
-  }
+  if (record) await enter();
 }
 $('sample').onclick = () => load(sample);
 $('open').onclick = () => $('plan').click();
@@ -290,7 +286,7 @@ $('plan').onchange = async () => {
 };
 // The renderer also receives local image canvases. They never enter portablePlan().
 function update(next,images=artImages) {
-  const furnishings=empty?[]:reviewModel?.items||[];
+  const furnishings=reviewModel?.items||[];
   const error = modelProblem(next,furnishings);
   if (error) return error;
   viewer?.update({...next,furnishings,stucco:$('studioStucco').checked,
@@ -303,8 +299,8 @@ function update(next,images=artImages) {
   },()=>{
     if (drawing===id) $('renderState').textContent='Some finishes are unavailable. Try again when connected.';
   });
-  $('emptyRoom').hidden=!reviewModel?.items.length;
-  $('emptyRoom').textContent=empty?'Restore furniture':'Empty room';
+  $('emptyRoom').hidden=!reviewModel?.items.length && !reviewModel?.hasStored;
+  $('emptyRoom').textContent=reviewModel?.hasStored?'Restore furniture':'Empty room';
   $('wall').querySelectorAll('option').forEach((o,i)=>o.textContent=wallLabel(i));
   for (const [i,input] of studioColours.entries()) {
     input.value=[...next.walls,next.floor,next.ceiling][i];
@@ -348,9 +344,9 @@ for (const id of ['studioStucco','wallFinish','floorFinish']) $(id).onchange=()=
   update({...room});
 };
 $('emptyRoom').onclick=()=>{
-  empty=!empty;
-  const error=update({...room});
-  if(error) {empty=!empty;notice(error);return;}
+  const error=reviewModel.toggle(room);
+  if (error) return notice(error);
+  update({...room});
   notice('');
 };
 async function enter() {
@@ -393,7 +389,8 @@ for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => {
   if (working || shots.busy() || n===step) return;
   if (n===0) {
     if(scan) {
-      if(!confirm('Leave this scan? Use Review photos to retake individual shots instead.'))return;
+      if (!scan.saved && b.id!=='returnPhotos') {startGuide();return;}
+      if(!confirm('Leave this room? Save your plan first to keep your changes.'))return;
       clearScan(); resetDecor(); room=estimate=null; specified={}; $('prompt').value='';
       usePhotos=shots.data().some(Boolean);profile.link(null);
     }
@@ -417,7 +414,7 @@ for (const [id,label] of [['w','Width (m)'],['h','Height (m)'],['x','Centre from
   fields[id] = numeric('placement','item-'+id,label);
 faces.forEach((name,i) => $('wall').add(new Option(name,String(i))));
 function suggestPosition(otherWalls) {
-  const position=artPosition(room,empty?[]:reviewModel?.items||[],Number($('wall').value),
+  const position=artPosition(room,reviewModel?.items||[],Number($('wall').value),
     value(fields.w),value(fields.h),otherWalls);
   if (!position) return;
   $('wall').value=String(position.wall);

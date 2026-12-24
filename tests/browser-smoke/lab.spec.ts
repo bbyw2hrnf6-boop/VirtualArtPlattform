@@ -232,15 +232,21 @@ test('guided room review keeps openings and finishes when emptying and reopening
   expect(full.openings).toHaveLength(3);
   await page.locator('#emptyRoom').tap();
   expect(await savePlan()).toEqual({...full,furnishings:[]});
+  await page.locator('nav [data-step="1"]').tap();
+  await expect(page.locator('#placements button')).toHaveCount(3);
+  await page.locator('#build').tap();
+  await expect(page.locator('#emptyRoom')).toHaveText('Restore furniture');
   await page.locator('#emptyRoom').tap();
   await page.locator('#add').tap();
   await expect(page.locator('#problem')).toBeEmpty();
   await expect(page.locator('#items .item')).toHaveCount(4);
   await page.reload();
+  full.width=4.504;
+  full.openings.push({kind:'door',wall:2,x:4.004,y:1,width:1,height:2});
   await page.locator('#plan').setInputFiles({
     name:'Room.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(full)),
   });
-  await expect(page.locator('#placements button')).toHaveCount(5);
+  await expect(page.locator('#placements button')).toHaveCount(6);
   await page.locator('#build').tap();
   await expect(page.locator('#emptyRoom')).toBeVisible();
   expect(await savePlan()).toEqual(full);
