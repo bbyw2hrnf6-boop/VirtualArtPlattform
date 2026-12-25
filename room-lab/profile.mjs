@@ -130,5 +130,5 @@ export function profileControls(current, restore, loadAccount = () => import('..
   $('profile').onclick = () => show();
   const id = location.hash.slice(1);
   if (roomId.test(id)) show(id.toLowerCase());
-  return { link, reflect };
+  return { link, reflect, get title(){return linked?.title;} };
 }

@@ -1,4 +1,4 @@
-import type { LightingPreset, TemplateId, WallId } from './types';
+import type { GalleryDraft, LightingPreset, TemplateId, WallId } from './types';
 
 export type EnvironmentScale = 'focused' | 'architectural' | 'institutional';
 export type EnvironmentMaterialIdentity = {
@@ -94,4 +94,8 @@ export const TEMPLATES: GalleryTemplate[] = [
   }
 ];
 
-export const getTemplate = (id: TemplateId) => TEMPLATES.find((item) => item.id === id) ?? TEMPLATES[0];
+export function getTemplate(id: TemplateId, scan?: GalleryDraft['scan']): GalleryTemplate {
+  const base = TEMPLATES.find((item) => item.id === id) ?? TEMPLATES[0];
+  if (!scan || id !== 'white-cube') return base;
+  return { ...base, name: 'Your scanned room', dimensions: [scan.width, scan.depth], height: scan.height };
+}

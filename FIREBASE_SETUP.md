@@ -507,6 +507,15 @@ Storage paths are immutable and bounded to one cover
 plus the template artwork limit. Repeated revisions still require a current
 verified Owner/Editor ACL and App Check.
 
+A Studio scan uses the existing schema-v3 publication and revision paths.
+Only a `white-cube` manifest can include the optional `scan` field. The
+finalizer validates the same exact v1 or v2 plan used for private saves and
+checks framed artwork and rotated object placements against its measured
+geometry. Publishing shares that plan with the Space audience, including
+dimensions, openings and retained furniture. Capture photos, measurement
+text and private profile IDs are excluded. Verify a scanned creation and an
+edited revision with synthetic fixtures when releasing Functions and Hosting.
+
 Guest initial permits and final manifests carry server-authored `guestPublication:
 true`. Guests may only initially publish public visibility with
 `creatorProfileListed: false`; profile creation, admin and team access retain their

@@ -12,6 +12,8 @@ The three preview images below were captured by the real Studio capture function
 
 ## Runtime assets
 
+`scan-room.svg` is an original perspective diagram for the fourth creation option. The corner marks indicate how to frame the opposite wall. The diagram is independent of the three Studio previews and illustrates capture instructions.
+
 Six self-contained GLBs ship under `premium-v3/`. Maximum texture dimensions are 1024 px desktop / 512 px mobile. Each retains exact template dimensions, 4/4/14 placement IDs, hidden colliders, navmesh, start/look and artwork/view anchors. Cosmetic meshes are batched separately from functional geometry. Geometry-only AO is in UV channel 1; editable albedo/detail uses metric UV channel 0. The current controller consumes colliders and canonical Studio surfaces, while exported navmesh/anchors remain contract evidence.
 
 Run `npm run validate:premium` to validate the six current files. Use `npm run validate:premium:update` only when intentionally refreshing `audit/premium-glb-measurements.json`. File size is distinct from decoded texture memory. See [licenses](../../../ASSET_LICENSES.md) for project-generated geometry, existing albedo derivatives and fictional demo artwork.

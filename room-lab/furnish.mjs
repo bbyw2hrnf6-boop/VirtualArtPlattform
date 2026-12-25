@@ -4,6 +4,30 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const { abs, sin, min, max, PI } = Math;
 const sides = [-1, 1];
 
+// Blue sky fading into an out-of-focus canopy. Share one small linear-filtered
+// swatch per room, with no external image request or camera photo retained.
+export function windowSky() {
+  const w=192, h=144, pixels=new Uint8ClampedArray(w*h*4);
+  for(let j=0;j<h;j++) for(let i=0;i<w;i++) {
+    const u=i/w, v=j/h;
+    const noise=sin(u*18+v*7)*.5+sin(u*49-v*21)*.24+sin(u*85+v*67)*.13;
+    const leaves=min(1,max(0,(.38+.08*sin(u*7)+.09*noise-v)*7));
+    const sun=max(0,1-2*Math.hypot(u-.68,v-.49));
+    const horizon=1-abs(v-.43)*1.8;
+    const shade=leaves*(1-.35*noise)*(1-.8*sun);
+    const p=(j*w+i)*4;
+    pixels[p]=176+77*horizon+43*sun-93*shade;
+    pixels[p+1]=209+42*horizon+26*sun-64*shade;
+    pixels[p+2]=230+14*horizon+12*sun-122*shade;
+    pixels[p+3]=255;
+  }
+  const map=new THREE.DataTexture(new Uint8Array(pixels.buffer),w,h);
+  map.magFilter=map.minFilter=THREE.LinearFilter;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.needsUpdate=true;
+  return map;
+}
+
 // Static geometry is uploaded once per finish. Preserve the indices of
 // repeated curved parts and use linear vertex colours for recesses and seams.
 function batch(parts) {
@@ -52,7 +76,7 @@ function relief(linen) {
     const x = (i / 4) % 128, y = Math.floor(i / 512);
     seed = seed * 16807 % 2147483647;
     const grain = linen ? (1 - x % 2 - y % 2) * 13 :
-      sin(y * PI / 4 + 1.8 * sin(x * PI / 64)) * 11 + sin(y * PI * .625) * 6;
+      sin(x * PI / 4 + 1.8 * sin(y * PI / 64)) * 7 + sin(x * PI * .625) * 4;
     data.fill(222 + grain + 27 * (seed / 2147483647 - .5), i, i + 3);
     data[i + 3] = 255;
   }
@@ -89,7 +113,10 @@ export function furnish(items, walls, parent, layer, compact) {
       tint(shape, tone, light, i => {
         const y = position.getY(i) / height;
         const z = position.getZ(i) / length;
-        return soft ? .87 + .26 * y + .17 * z : .95 + .1 * y;
+        const x = position.getX(i);
+        const crease = sin(x*24+.4*sin(z*9))+sin(47*x-.7*z);
+        return soft ? .83 + .28 * y + .16 * z + .032 * crease :
+          .89 + .17 * y + .06 * z;
       });
       group.push(shape.rotateX(lean).translate(cx, cy, cz).applyMatrix4(matrix));
     }
@@ -113,7 +140,8 @@ export function furnish(items, walls, parent, layer, compact) {
         const cx = (i + .5 - panels / 2) * width;
         block(wood, width - .006, h - foot - .05, d * .06, .005,
           cx, (h + foot - .033) / 2, d * .93, color, i % 2 ? .98 : 1.04);
-        block(wood, width * .28, .015, d * .048, .006, cx, h - min(.126, .18 * h), d * .976, '#d9af72');
+        const handle = cx + (i % 2 ? -1 : 1) * width * .34;
+        block(wood, .026, min(.25,h*.25), d * .048, .006, handle, min(1.05,h*.6), d * .976, '#b79764');
       }
     } else if (kind === 'bed') {
       block(fabric, w, h - foot, d * .072, .048, 0, (h + foot) / 2, d * .036, color);
@@ -121,6 +149,8 @@ export function furnish(items, walls, parent, layer, compact) {
       block(fabric, w * .965, h * .18, d * .9, .069, 0, h * .43, d * .528, '#eadeca');
       block(fabric, w, h * .125, d * .652, .064, 0, h * .55, d * .67, '#f4eee3');
       block(fabric, w, h * .07, d * .106, .036, 0, h * .62, d * .39, '#e5d6c5');
+      block(fabric, w, h * .04, d * .215, .016, 0, h * .63, d * .82, color, .86);
+      block(fabric, w * .99, h * .012, d * .012, .004, 0, h * .65, d * .745, '#e5d6c5');
       const count = w > 1.2 ? 2 : 1;
       for (let i = 0; i < count; i++)
         block(fabric, w * .85 / count, h * .155, d * .23, .085,
@@ -157,7 +187,7 @@ export function furnish(items, walls, parent, layer, compact) {
 export function stucco(room, walls, parent, layer) {
   const { width, depth, height } = room;
   const parts = [];
-  const chalk = '#fbf7f0';
+  const chalk = new THREE.Color('#fbf7f0').lerp(new THREE.Color(room.ceiling || '#fbf7f0'), .24);
   // Inset and drop in mm, then light retained in each step of the profile.
   const profile = [
     [182, 0, .51], [182, 9, 1], [169, 9, .8], [164, 17, .99],
@@ -236,4 +266,29 @@ export function walkTarget(position, from, obstacles, limitX, limitZ) {
     }
   }
   return position.copy(nearest);
+}
+
+// Cut out rectangular openings in wall space and preserve continuous UVs.
+// Local +X is right as viewed from inside. Local +Z points into the room.
+export function wallFace(w, h, openings) {
+  const bounds = (length, key, size) => [0, length, ...openings.flatMap(o =>
+    [-.5, .5].map(k => THREE.MathUtils.clamp(o[key] + k * o[size], 0, length)))].sort((a, b) => a - b);
+  const xs = bounds(w, 'x', 'width'), ys = bounds(h, 'y', 'height');
+  const points = [], uvs = [];
+  for (let i = 1; i < xs.length; i++) {
+    for (let j = 1; j < ys.length; j++) {
+      const l = xs[i - 1], r = xs[i], b = ys[j - 1], t = ys[j];
+      if (l === r || b === t || openings.some(o =>
+        abs(l + r - 2 * o.x) < o.width && abs(b + t - 2 * o.y) < o.height)) continue;
+      for (const [x, y] of [[l, b], [r, b], [r, t], [l, b], [r, t], [l, t]]) {
+        points.push(x, y, 0);
+        uvs.push(x / w, y / h);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  return geometry;
 }

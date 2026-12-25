@@ -1,0 +1,2 @@
+# Keep the integrity-checked upstream runtime byte-identical.
+public/assets/scan-v1/ort*.mjs -text -diff

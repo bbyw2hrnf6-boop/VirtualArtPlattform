@@ -20,6 +20,9 @@ describe('Homepage access and timing', () => {
 
   it('distinguishes hosting, listing and local draft terms before creation', () => {
     const html = renderToStaticMarkup(createElement(PitchSections));
+    expect(html).toContain('scan your own rectangular room');
+    expect(html).toContain('Five guided photos');
+    expect(html).toContain('Your room photos stay in the browser.');
     expect(html).toContain('A draft stays on your device.');
     expect(html).toContain('365 days');
     expect(html).toContain('seven days after first publication');

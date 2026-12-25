@@ -44,26 +44,27 @@ function paint(data, indices) {
   });
 }
 
-// Look for long repeated highlight/shadow bands at a cornice. A single
-// junction of two surfaces or a central light fitting isn't sufficient.
+// Follow repeated highlight/shadow bands across the frame. Search inwards
+// per ray so a slightly tilted cornice need not line up on a single row.
 function trim({ width: w, height: h, data }, ceiling = false) {
   function bands(start, along, inward, length, limit) {
-    let last = 0, edge = 0, changes = 0;
-    for (let row = 1; row < limit; row++) {
-      let up = 0, down = 0;
-      for (let j = 0; j < 40; j++) {
-        const p = 4 * (start + row * inward + Math.floor((.12 + j * .019) * length) * along);
+    let previous, matches = 0;
+    for (let j = 0; j < 40; j++) {
+      const base = start + Math.floor((.12 + j * .019) * length) * along;
+      let last = 0, edge = 0, changes = 0, band;
+      for (let row = 1; row < limit; row++) {
+        const p = 4 * (base + row * inward);
         const delta = light(data, p) - light(data, p - 4 * inward);
-        if (delta > 8) up++;
-        if (delta < -8) down++;
+        const sign = delta > 8 ? 1 : delta < -8 ? -1 : 0;
+        if (!sign || sign === last) continue;
+        changes = row - edge < limit * .45 ? changes + 1 : 1;
+        if (changes >= 3) { band = sign * row; break; }
+        edge = row; last = sign;
       }
-      const sign = up >= 29 ? 1 : down >= 29 ? -1 : 0;
-      if (!sign || sign === last) continue;
-      changes = row - edge < limit * .45 ? changes + 1 : 1;
-      if (changes >= 3) return true;
-      edge = row; last = sign;
+      if (band && previous && Math.abs(band - previous) <= 2) matches++;
+      previous = band;
     }
-    return false;
+    return matches >= 26;
   }
   return bands(0, 1, w, w, h * (ceiling ? .2 : .13)) || (ceiling && (
     bands(w * (h - 1), 1, -w, w, h * .2) ||
@@ -183,15 +184,20 @@ function inspect(room, wall, frame, guided, result) {
   }
 }
 
-export function detectScene(room, photos = [], ceilingPhoto = null) {
+export function detectScene(room, photos = [], ceilingPhoto = null, floorPhoto = null) {
   const result = { furniture: [], openings: [], stucco: false, ceiling: room.ceiling ?? '#edeae2' };
-  const ceiling = grid(ceilingPhoto);
-  if (ceiling) {
-    const { width, height, data } = ceiling, center = [];
+  for (const [surface, image] of [['ceiling', ceilingPhoto], ['floor', floorPhoto]]) {
+    const frame = grid(image);
+    if (!frame) continue;
+    const { width, height, data } = frame, center = [];
+    // Exclude edge shadows and the central fitting or plaster rosette.
     for (let y = Math.floor(.2 * height); y < .8 * height; y++)
-      for (let x = Math.floor(.2 * width); x < .8 * width; x++) center.push(y * width + x);
-    result.ceiling = hex(paint(data, center));
-    result.stucco = trim(ceiling, true);
+      for (let x = Math.floor(.2 * width); x < .8 * width; x++)
+        if (surface === 'floor' || Math.hypot(x / width - .5, y / height - .5) > .18)
+          center.push(y * width + x);
+    const colour = paint(data, center);
+    if (light(colour, 0) > 10 && light(colour, 0) < 254) result[surface] = hex(colour);
+    if (surface === 'ceiling') result.stucco = trim(frame, true);
   }
   for (let wall = 0; wall < 4; wall++) {
     const slot = photos[wall];

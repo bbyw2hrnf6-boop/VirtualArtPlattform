@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import './pitchSections.css';
 
 const FAQS = [
-  ['Do I need 3D software?', 'No. Pick one of three Studio rooms, upload your images and place them on the walls. You can preview the walk before publishing. A draft stays on your device.'],
+  ['Do I need 3D software?', 'No. Choose a template or scan your own rectangular room. Five guided photos give you a model to check before you add art in Studio. Your room photos stay in the browser. A draft stays on your device.'],
   ['Can I publish without an account?', 'Yes. Guests can publish a public Space. During early access, the hosting preview lasts 365 days. You can also request a spot in Explore. If approved, a guest listing ends seven days after first publication.'],
   ['How do I keep control of a guest Space?', 'Create and verify a new account in the same browser before signing out or clearing site data. Signing in to an existing account won’t transfer guest Spaces. Updates require a verified account and won’t restart the Explore window.'],
   ['Can I keep a show private?', 'With a verified account, choose public, unlisted or private access. Invite verified Viewers or Editors to private Spaces. Editors can update the show at the same link. Only the owner manages access and deletion.'],

@@ -1,5 +1,8 @@
-/* Let all three rooms keep their native frame, including on touch screens. */
+/* Keep all four choices in view with a full-card target. Drafts remain separate. */
 .picker :focus-visible { outline-color: #505538; }
+.template-card-main { text-decoration: none; }
+.template-card-main::after { content: ""; position: absolute; inset: 0; }
+.template-card--scan .template-preview > span,
 .template-card-main:is(:hover, :focus-visible) .template-preview > span {
   color: var(--ink);
   background: var(--acid);
@@ -39,6 +42,7 @@
   cursor: pointer;
 }
 .template-project-list {
+  position: relative;
   display: grid;
   gap: 4px;
   margin-top: 16px;
@@ -76,6 +80,15 @@
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
+}
+@media (max-width:620px) {
+  .template-card > p, .template-environment-facts { display: none; }
+  .template-card h2 { font-size: min(6.1vw,32px); margin-top: 10px; }
+  .template-card small { font-size: 13px; line-height: 1.4; }
+  .template-number { font-size: 18px; margin: 6px; padding: 2px 6px; }
+  .template-preview > span, .template-draft-badge { right: 6px; bottom: 6px; padding: 5px 8px; }
+  .template-draft-badge { top: 6px; bottom: auto; font-size: 10px; }
+  .template-project-list button { display: grid; width: 100%; gap: 2px; }
 }
 
 /* The entry choice shares panel styling with Share, but has just two actions.

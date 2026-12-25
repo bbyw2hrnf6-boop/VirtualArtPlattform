@@ -99,6 +99,26 @@ test('ceiling colour resists a central light and only repeated perimeter relief 
   assert.equal(detectScene(room, [{ image: frame((x, y) => y < 6 || y >= 12 && y < 18 ? sky : wall), quad: full }]).stucco, true);
 });
 
+test('a tilted cornice is distinct from a single seam and a large central fitting', () => {
+  const ceiling = relief => frame((x, y) => {
+    if (Math.hypot(x / 400 - .5, y / 270 - .5) < .25) return dark;
+    const edge = y - .055 * x;
+    return edge < 8 || (relief && edge >= 14 && edge < 20) ? dark : wall;
+  });
+  const scan = detectScene(room, [], ceiling(true));
+  assert.equal(scan.ceiling, '#a49f98');
+  assert.equal(scan.stucco, true);
+  assert.equal(detectScene(room, [], ceiling(false)).stucco, false);
+});
+
+test('the optional floor photo supplies only its colour and never alters ceiling or geometry', () => {
+  const floor = frame((x, y) => x < 82 || y > 225 || y % 30 < 4 ? dark : [191, 131, 80]);
+  const before = detectScene(room);
+  assert.deepEqual(detectScene(room, [], null, floor), { ...before, floor: '#bf8350' });
+  for (const invalid of [frame(() => [0,0,0]), frame(() => [255,255,255]), { width: 3 }])
+    assert.deepEqual(detectScene(room, [], null, invalid), before);
+});
+
 test('abstains on posters, small belongings, slow shadows, blank frames and incomplete or duplicate shots', () => {
   const expected = { openings: [], furniture: [], stucco: false, ceiling: room.ceiling };
   const image = frame((x, y) => x > 95 && x < 210 && y > 64 && y < 167 ||

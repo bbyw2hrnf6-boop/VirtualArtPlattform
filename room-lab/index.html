@@ -5,22 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#f6f5ee">
-  <title>Room Lab · LIEUVA Studio</title>
+  <title>Scan your room · LIEUVA Studio</title>
   <link rel="icon" href="data:,">
 </head>
 <body>
-<header><a id="back" href="../#/create" aria-label="Return to Studio">← Studio</a>
+<header><a id="back" href="../#/create" aria-label="Back to Create a Space">← Create</a>
   <b>LIEUVA</b><a id="mySpaces" href="../?accountSection=rooms#/account" target="_blank" rel="noopener">My Spaces ↗</a></header>
 <main>
   <nav aria-label="Room steps">
     <button data-step="0" aria-current="step">01　Photos</button>
     <button data-step="1">02　Review</button>
-    <button data-step="2">03　Studio</button>
+    <button data-step="2">03　Preview</button>
   </nav>
   <p id="notice" role="status" hidden></p>
   <section id="guidedCapture" hidden></section>
   <section id="photos">
-    <div class="heading"><h1 tabindex="-1">Room <i>Lab</i></h1><p>Scan four walls and the ceiling. Check the model, then step inside your room.</p></div>
+    <div class="heading"><h1 tabindex="-1">Scan your <i>room</i></h1><p>Photograph four walls and the ceiling. Check the model, then bring it into Studio.</p></div>
     <div class="grid">
       <div>
         <div class="stage">
@@ -60,14 +60,17 @@
       </div>
       <div class="panel">
         <div id="startScan">
-          <h2>Five guided photos</h2>
-          <p>Start against any wall. We’ll show you where to stand and what to frame for each shot.</p>
+          <h2>One wall at a time</h2>
+          <p>Stand against any wall. Hold your phone sideways and frame both corners. We’ll guide you through five shots.</p>
           <button class="primary" id="startGuide">Start guided camera　→</button>
-          <p class="small">For rectangular rooms. Your photos stay in this tab.</p>
+          <button id="importGuide">Use existing photos</button>
+          <input type="file" id="guidedFiles" multiple accept="image/*" hidden>
+          <p class="small">Choose opposite pairs B, A, D, C, then the ceiling. Add the floor for a closer colour match.</p>
+          <p class="small">Rectangular rooms only. Photos stay here. The first detailed scan downloads about 18 MB.</p>
         </div>
         <h2 id="face" hidden>One turn, eight photos</h2>
         <p id="instruction" hidden>Start facing any wall. Turn right a little after every shot. Keep a little of the previous view in frame, including the floor and ceiling.</p>
-        <div class="strip" id="otherWays">Or use a series of overlapping photos</div>
+        <details id="series" open><summary>Other options · 360° series or saved plan</summary><div id="otherWays" class="strip">Eight overlapping views</div>
         <div class="row">
           <button id="snap" class="dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> 360° camera</button>
           <button id="pick">Choose photos</button>
@@ -95,7 +98,7 @@
         </details>
         <button id="scale" class="primary">Set dimensions　→</button>
         <div class="row"><button id="sample" class="link">Try a sample</button><button id="open" class="link">Open plan</button></div>
-        <input hidden id="plan" type="file" accept=".json,application/json">
+        <input hidden id="plan" type="file" accept=".json,application/json"></details>
       </div>
     </div>
   </section>
@@ -134,7 +137,7 @@
     </div>
   </section>
   <section id="explore" hidden>
-    <div class="heading"><h1 tabindex="-1">Room <i>Studio</i></h1><p id="summary"></p></div>
+    <div class="heading"><h1 tabindex="-1">Your <i>room</i></h1><p id="summary"></p></div>
     <div class="grid">
       <div>
         <div id="viewport" class="stage">
@@ -149,11 +152,14 @@
       </div>
       <div class="panel">
         <p id="renderState" role="status" hidden></p>
-        <button id="emptyRoom" class="dark" hidden>Empty room</button>
+        <button class="primary" id="toStudio">Open in Studio　→</button>
+        <p class="small" id="transferHint">Try Studio finishes with or without furniture. Art is optional. Your new draft stays on this device.</p>
+        <p role="alert" id="transferError" hidden></p>
+        <button id="emptyRoom" class="dark" hidden>Hide furniture</button>
         <details id="surfaces"><summary>Walls, floor &amp; ceiling</summary>
           <div class="row">
-            <label>Walls<select id="wallFinish"><option value="chalk">Chalk</option><option value="limestone">Limestone</option><option value="warm">Clay</option><option value="travertine">Travertine</option><option value="charcoal">Charcoal</option></select></label>
-            <label>Floor<select id="floorFinish"><option value="oak">Oak</option><option value="walnut">Walnut</option><option value="parquet">Parquet</option><option value="concrete">Concrete</option><option value="marble">Marble</option><option value="terrazzo">Terrazzo</option></select></label>
+            <label>Walls<select id="wallFinish"><option value="" hidden>Closest Studio match</option><option value="chalk" selected>Chalk</option><option value="limestone">Limestone</option><option value="warm">Clay</option><option value="travertine">Travertine</option><option value="charcoal">Charcoal</option></select></label>
+            <label>Floor<select id="floorFinish"><option value="" hidden>Closest Studio match</option><option value="oak" selected>Oak</option><option value="walnut">Walnut</option><option value="parquet">Parquet</option><option value="concrete">Concrete</option><option value="marble">Marble</option><option value="terrazzo">Terrazzo</option></select></label>
           </div>
           <div id="studioPaint"></div>
           <label class="texture"><input type="checkbox" id="studioStucco"> Decorative ceiling plaster</label>
@@ -162,7 +168,7 @@
           <button id="profile" class="dark" aria-haspopup="dialog">Save to profile</button>
           <p id="saved" role="status" class="small"></p>
         </div>
-        <details open><summary>Decorate &amp; edit</summary>
+        <details id="quickEdit" open><summary>Decorate &amp; edit</summary>
           <div id="items"></div>
           <div class="row">
             <label>Add<select id="kind"><option value="art">Artwork</option><option value="window">Window</option><option value="door">Door</option></select></label>
@@ -173,9 +179,9 @@
           <p id="problem" role="status"></p>
           <button id="add" class="dark">Place artwork</button>
         </details>
-        <button id="render" class="primary">Render 3 views</button>
+        <button id="render">Render 3 views</button>
         <button id="save">Download plan (.json)</button>
-        <details><summary>Render with Blender on Mac</summary>
+        <details><summary>Optional Blender export</summary>
           <p>On a Mac with Blender and Python 3, unzip the companion and start RoomLab.command. Choose a private folder accessible on both devices, such as iCloud Drive. Leave it running.</p>
           <a class="button" download href="./LIEUVA-Blender.zip">Download Mac companion ↓</a>
           <p>Save the Room-…json plan to that folder. Blender creates two renders, a .blend and a GLB on the Mac. Open the output folder in Files to see them. See README for setup.</p>
@@ -187,6 +193,12 @@
     </div>
   </section>
 </main>
+<dialog id="processing" aria-labelledby="processTitle">
+  <h2 id="processTitle">Building your model</h2>
+  <progress max="4"></progress>
+  <p role="status" id="processText">Looking for openings and large furniture…</p>
+  <button class="link" id="quickModel">Continue with basic detection</button>
+</dialog>
 <dialog id="itemDialog" aria-labelledby="itemTitle">
   <form id="itemForm">
     <h2 id="itemTitle">Room detail</h2>

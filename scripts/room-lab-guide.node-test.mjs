@@ -4,10 +4,11 @@ import { guideSteps } from '../room-lab/guide.mjs';
 import { cameraFeed } from '../room-lab/camera.mjs';
 import { faces } from '../room-lab/plan.mjs';
 
-test('guided opposite pairs use the clockwise room indices, followed by a separate ceiling',()=>{
+test('guided opposite pairs use clockwise indices, followed by the ceiling and optional floor',()=>{
   const targets=guideSteps.map(([index,from,to])=>[from,to,index,faces[index]]);
   assert.deepEqual(targets,[
-    ['A','B',0,'Front'],['B','A',2,'Back'],['C','D',1,'Right'],['D','C',3,'Left'],['','',4,undefined]
+    ['A','B',0,'Front'],['B','A',2,'Back'],['C','D',1,'Right'],['D','C',3,'Left'],
+    ['','',4,undefined],['','',5,undefined]
   ]);
 });
 

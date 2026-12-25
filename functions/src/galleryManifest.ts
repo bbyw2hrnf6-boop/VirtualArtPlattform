@@ -1,3 +1,6 @@
+import { validPlan, type Plan } from "./roomPlans.js";
+import { scanPlacementIssue } from "./scanPlacements.js";
+
 export const TRUSTED_GALLERY_SCHEMA_VERSION = 3;
 
 const SAFE_SEGMENT = /^[A-Za-z0-9_-]{1,128}$/;
@@ -83,6 +86,7 @@ const TOP_LEVEL_KEYS = new Set([
   "decor",
   "floor",
   "lighting",
+  "scan",
   "templateId",
   "title",
   "wall",
@@ -110,6 +114,7 @@ const MAX_MANIFEST_BYTES = 192 * 1024;
 
 type UnknownRecord = Record<string, unknown>;
 type TemplateId = (typeof TEMPLATE_IDS)[number];
+type Bounds = Pick<Plan, "width" | "depth" | "height">;
 
 export type TrustedGalleryArtwork = {
   id: string;
@@ -133,6 +138,7 @@ export type TrustedGalleryDraft = {
   title: string;
   artist: string;
   templateId: TemplateId;
+  scan?: Plan;
   wall: (typeof WALL_FINISHES)[number];
   floor: (typeof FLOOR_FINISHES)[number];
   ceiling: (typeof CEILING_FINISHES)[number];
@@ -218,8 +224,7 @@ function availableWalls(templateId: TemplateId) {
   return templateId === "pavilion" ? WALL_IDS : WALL_IDS.slice(0, 4);
 }
 
-function wallWidth(templateId: TemplateId, wall: (typeof WALL_IDS)[number]) {
-  const dimensions = templateDimensions(templateId);
+function wallWidth(dimensions: Bounds, wall: (typeof WALL_IDS)[number]) {
   if (wall.startsWith("divider")) return 14;
   if (wall.includes("-room-") || wall.includes("-cross-")) return dimensions.width / 4;
   return wall === "north" || wall === "south" ? dimensions.width : dimensions.depth;
@@ -248,12 +253,14 @@ function parseArtwork(
   value: unknown,
   index: number,
   templateId: TemplateId,
+  bounds: Bounds,
   context: GalleryManifestContext,
 ): TrustedGalleryArtwork {
   const field = `artworks[${index}]`;
   const item = objectValue(value, field);
   allowedKeys(item, ARTWORK_KEYS, field);
   const wall = enumValue(item.wall, availableWalls(templateId), `${field}.wall`);
+  const halfWidth = wallWidth(bounds, wall) / 2;
   const expectedPath = `${galleryUploadRoot(context)}/artworks/${index + 1}.webp`;
   const storagePath = stringValue(item.storagePath, `${field}.storagePath`, { minimum: 1, maximum: 320 });
   if (storagePath !== expectedPath) invalid(`${field}.storagePath`, "does not match its trusted upload slot");
@@ -266,8 +273,8 @@ function parseArtwork(
     storagePath,
     aspect: finiteNumber(item.aspect, `${field}.aspect`, 0.08, 12),
     wall,
-    x: finiteNumber(item.x, `${field}.x`, -wallWidth(templateId, wall) / 2, wallWidth(templateId, wall) / 2),
-    y: finiteNumber(item.y, `${field}.y`, 0.2, templateDimensions(templateId).height),
+    x: finiteNumber(item.x, `${field}.x`, -halfWidth, halfWidth),
+    y: finiteNumber(item.y, `${field}.y`, 0.2, bounds.height),
     scale: finiteNumber(item.scale, `${field}.scale`, 0.2, 3),
   };
   const year = optionalString(item.year, `${field}.year`, 12);
@@ -283,11 +290,10 @@ function parseArtwork(
   return artwork;
 }
 
-function parseDecor(value: unknown, index: number, templateId: TemplateId) {
+function parseDecor(value: unknown, index: number, bounds: Bounds) {
   const field = `decor[${index}]`;
   const item = objectValue(value, field);
   allowedKeys(item, DECOR_KEYS, field);
-  const bounds = templateDimensions(templateId);
   const decor: TrustedGalleryDraft["decor"][number] = {
     id: stringValue(item.id, `${field}.id`, { minimum: 1, maximum: 100 }),
     type: enumValue(item.type, DECOR_IDS, `${field}.type`),
@@ -322,19 +328,27 @@ export function validateTrustedGalleryManifest(
   const data = objectValue(value, "gallery");
   allowedKeys(data, TOP_LEVEL_KEYS, "gallery");
   const templateId = enumValue(data.templateId, TEMPLATE_IDS, "templateId");
+  const scan = data.scan;
+  if (scan !== undefined && (templateId !== "white-cube" || !validPlan(scan)))
+    invalid("scan", "expected an exact room plan on a white-cube draft");
   if (!Array.isArray(data.artworks) || !data.artworks.length)
     invalid("artworks", "expected a non-empty list");
   if (!Array.isArray(data.decor)) invalid("decor", "expected a list");
-  const bounds = templateDimensions(templateId);
-  if (data.artworks.length > bounds.maximumArtworks)
-    invalid("artworks", `expected at most ${bounds.maximumArtworks} items`);
+  const template = templateDimensions(templateId);
+  const bounds = scan ?? template;
+  if (data.artworks.length > template.maximumArtworks)
+    invalid("artworks", `expected at most ${template.maximumArtworks} items`);
   if (data.decor.length > 8) invalid("decor", "expected at most 8 items");
 
-  const artworks = data.artworks.map((item, index) => parseArtwork(item, index, templateId, context));
-  const decor = data.decor.map((item, index) => parseDecor(item, index, templateId));
+  const artworks = data.artworks.map((item, index) => parseArtwork(item, index, templateId, bounds, context));
+  const decor = data.decor.map((item, index) => parseDecor(item, index, bounds));
   unique(artworks.map((artwork) => artwork.id), "artworks.id");
   unique(artworks.map((artwork) => artwork.storagePath), "artworks.storagePath");
   unique(decor.map((item) => item.id), "decor.id");
+  if (scan) {
+    const issue = scanPlacementIssue(scan, artworks, decor);
+    if (issue) invalid(issue, "placement does not fit the scanned room");
+  }
 
   return {
     // Match the shipped client validator. Existing drafts may intentionally
@@ -343,6 +357,7 @@ export function validateTrustedGalleryManifest(
     title: stringValue(data.title, "title", { minimum: 1, maximum: 100 }),
     artist: stringValue(data.artist, "artist", { minimum: 1, maximum: 100 }),
     templateId,
+    ...(scan ? { scan } : {}),
     wall: enumValue(data.wall, WALL_FINISHES, "wall"),
     floor: enumValue(data.floor, FLOOR_FINISHES, "floor"),
     ceiling: data.ceiling === undefined

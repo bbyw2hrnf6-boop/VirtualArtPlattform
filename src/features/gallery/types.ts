@@ -121,6 +121,10 @@ export interface Artwork {
 }
 
 export interface GalleryDraft {
+  /** Reviewed geometry only. Studio finishes and new artwork stay independently editable. */
+  scan?: import('../../services/roomPlans').RoomPlan;
+  /** Private device draft only. Visitor plans include only the visible furniture in scan. */
+  hiddenScanFurniture?: Extract<import('../../services/roomPlans').RoomPlan, {version: 2}>['furnishings'];
   title: string;
   artist: string;
   templateId: TemplateId;

@@ -1,3 +1,4 @@
+import { mountScannedRoom, openWalkPosition, scannedColliders, scannedWall, scanTint } from "./scene/scannedRoom";
 import { projectRoomProbe } from "./scene/roomProbe";
 import { addCoffers } from "./scene/cofferedCeiling";
 import { addFloorContact } from "./scene/floorContact";
@@ -516,7 +517,7 @@ function buildRoom(
   editorCutaway = false,
   qualityTier: ReturnType<typeof getRenderQuality>["tier"] = "balanced",
 ) {
-  const template = getTemplate(draft.templateId);
+  const template = getTemplate(draft.templateId, draft.scan);
   const [w, d] = template.dimensions;
   const h = template.height;
   const dividerWidth = template.dividerWidth ?? PAVILION_DIVIDER_WIDTH;
@@ -552,6 +553,10 @@ function buildRoom(
     if (cutaway) {
       material.depthWrite = false;
       material.side = THREE.DoubleSide;
+    }
+    if (draft.scan) {
+      geometry.dispose();
+      geometry = scannedWall(draft.scan, wallId);
     }
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(...position);
@@ -619,31 +624,33 @@ function buildRoom(
   architecture.name = `architecture-${draft.templateId}`;
   scene.add(architecture);
   const portalDepth = template.architecture.portalDepth;
-  const homeSignTexture = createHomeExitSignTexture();
-  const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.25, 1.05),
-    new THREE.MeshPhysicalMaterial({
-      color: "#d8dbc9",
-      map: homeSignTexture,
-      emissive: "#dce1c5",
-      emissiveMap: homeSignTexture,
-      emissiveIntensity: 0.24,
-      roughness: 0.32,
-      metalness: 0.02,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.36,
-      side: THREE.DoubleSide,
-    }),
-  );
-  // Mount the wayfinding sign on the arrival-side wall, inside the room and
-  // within the visitor's first field of view. It replaces the former portal
-  // architecture without looking like another doorway.
-  exitSign.position.set(-w / 2 + 0.028, 1.55, d / 2 - Math.min(2.25, d * 0.22));
-  exitSign.rotation.y = Math.PI / 2;
-  exitSign.name = "lieuva-home-exit-sign";
-  exitSign.userData.exitSign = true;
-  architecture.add(exitSign);
-  if (draft.templateId === "white-cube") {
+  if (!draft.scan) {
+    const homeSignTexture = createHomeExitSignTexture();
+    const exitSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.25, 1.05),
+      new THREE.MeshPhysicalMaterial({
+        color: "#d8dbc9",
+        map: homeSignTexture,
+        emissive: "#dce1c5",
+        emissiveMap: homeSignTexture,
+        emissiveIntensity: 0.24,
+        roughness: 0.32,
+        metalness: 0.02,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.36,
+        side: THREE.DoubleSide,
+      }),
+    );
+    // Mount the wayfinding sign on the arrival-side wall, inside the room and
+    // within the visitor's first field of view. It replaces the former portal
+    // architecture without looking like another doorway.
+    exitSign.position.set(-w / 2 + 0.028, 1.55, d / 2 - Math.min(2.25, d * 0.22));
+    exitSign.rotation.y = Math.PI / 2;
+    exitSign.name = "lieuva-home-exit-sign";
+    exitSign.userData.exitSign = true;
+    architecture.add(exitSign);
+  }
+  if (!draft.scan && draft.templateId === "white-cube") {
     const revealMaterial = wall.clone();
     const glowMaterial = new THREE.MeshStandardMaterial({
       color: "#f4f2e9",
@@ -1031,8 +1038,10 @@ function buildRoom(
     mesh.receiveShadow = true;
   });
   scene.traverse(object => {
-    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshPhysicalMaterial && object.material.userData.surfaceRole)
+    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshPhysicalMaterial && object.material.userData.surfaceRole) {
       projectRoomUv(object.geometry);
+      if (draft.scan) scanTint(draft, object);
+    }
   });
   const decorObjects = draft.decor.map((item) =>
     createDecor(item, selectedDecorId === item.id),
@@ -1080,6 +1089,7 @@ function updateRoomSurface(
     const material = object.material;
     if (material instanceof THREE.MeshPhysicalMaterial && material.userData.surfaceRole === role) {
       material.setValues(next);
+      if (draft.scan) scanTint(draft, object);
       material.needsUpdate = true;
     }
   });
@@ -1087,7 +1097,7 @@ function updateRoomSurface(
   previous.bumpMap.dispose();
   if (role !== "ceiling") return;
   const finish = draft.ceiling ?? "gallery";
-  const [w, d] = getTemplate(draft.templateId).dimensions;
+  const [w, d] = getTemplate(draft.templateId, draft.scan).dimensions;
   const ceilingPlane = scene.children.find((object) =>
     object.name.startsWith("ceiling-design-"),
   );
@@ -1103,7 +1113,7 @@ function updateRoomSurface(
       draft.templateId,
       w,
       d,
-      getTemplate(draft.templateId).height,
+      getTemplate(draft.templateId, draft.scan).height,
     );
     ceilingGroup.visible = visible;
   }
@@ -1268,6 +1278,7 @@ function addLighting(
     if (draft.templateId === "pavilion") settings.key *= .78;
     if (draft.templateId === "nocturne") settings.key *= 0.65;
   }
+  if (draft.scan) settings.key *= .68;
   // The environment stays neutral; only this room-owned rig changes presets.
   scene.background = new THREE.Color(
     draft.templateId === "nocturne"
@@ -1320,6 +1331,18 @@ function addLighting(
   ];
   bounceLights[0].position.set(-w * 0.43, h * 0.56, -d * 0.12);
   bounceLights[0].lookAt(0, h * 0.34, 0);
+  const glazing = draft.scan?.openings.find(o => o.kind === 'window');
+  if (glazing) {
+    // Reuse the broad bounce emitter at the opening. The wall indices and
+    // measured offset follow the same clockwise axes as the window frame.
+    const { wall, x, y, width, height } = glazing;
+    const light = bounceLights[0];
+    light.width = width;
+    light.height = height;
+    light.intensity *= 1.65;
+    light.position.set([x-w/2,w/2,w/2-x,-w/2][wall], y, [-d/2,x-d/2,d/2,d/2-x][wall]);
+    light.lookAt(0, h * .22, 0);
+  }
   bounceLights[1].position.set(w * 0.4, h * 0.48, d * 0.17);
   bounceLights[1].lookAt(0, h * 0.3, -d * 0.08);
   rig.add(...bounceLights);
@@ -1349,7 +1372,8 @@ function addLighting(
   }
 
   const artworks = draft.artworks.filter(artwork => !artwork.hidden)
-    .slice(0, getTemplate(draft.templateId).maxArtworks);
+    .slice(0, getTemplate(draft.templateId, draft.scan).maxArtworks);
+  if (draft.scan) settings.spot *= Math.min(1, (h / 5.3) ** 2) * (artworks.length ? 1 : .35);
   const count = artworks.length || 3;
   const place = createSpotFixtures(rig, count, draft, settings.color, dollhouse);
   const installations = Array.from({ length: count }, (_, index) => {
@@ -1682,6 +1706,7 @@ function sceneDraftKey(draft: GalleryDraft, visitor: boolean) {
     visitor ? draft.title : "",
     visitor ? draft.artist : "",
     draft.templateId,
+    draft.scan && JSON.stringify(draft.scan),
     draft.wall,
     draft.floor,
     draft.ceiling ?? "gallery",
@@ -2048,7 +2073,7 @@ function GallerySceneRenderer({
     onExitSpace,
   });
   const [arrivalAttempt, setArrivalAttempt] = useState(0);
-  const runtimeKey = `${draft.templateId}:${visitor ? "visitor" : "editor"}:${arrivalAttempt}`;
+  const runtimeKey = `${draft.templateId}:${draft.scan ? [draft.scan.width, draft.scan.depth, draft.scan.height] : ""}:${visitor ? "visitor" : "editor"}:${arrivalAttempt}`;
   useEffect(() => {
     latest.current = {
       draft,
@@ -2113,7 +2138,7 @@ function GallerySceneRenderer({
     let editorCutawayOpen = initial.editorCutaway;
     let disposed = false;
     const scene = new THREE.Scene();
-    const template = getTemplate(currentDraft.templateId);
+    const template = getTemplate(currentDraft.templateId, currentDraft.scan);
     const [templateW, templateD] = template.dimensions;
     const dividerWidth = template.dividerWidth ?? PAVILION_DIVIDER_WIDTH;
     const quality = getRenderQuality();
@@ -2256,6 +2281,12 @@ function GallerySceneRenderer({
       editorOpenTop,
       quality.tier,
     );
+    const scanDetails = new THREE.Group();
+    let scanned: ReturnType<typeof mountScannedRoom> | undefined;
+    if (currentDraft.scan) {
+      scene.add(scanDetails);
+      scanned = mountScannedRoom(currentDraft.scan, scanDetails, quality.tier === 'low');
+    }
     const storyArchitecture = initial.presentation ? createStoryArchitecture(scene, renderer, floorMesh, [...exteriorWalls, architecture], w, d, h) : undefined;
     let premiumEnvironment: PremiumEnvironmentHandle | undefined;
     const isCutawayActive = () =>
@@ -2284,14 +2315,15 @@ function GallerySceneRenderer({
     let collision: PlanarCollisionSystem = createPlanarCollisionSystem([]);
     const rebuildCollision = () => {
       collision = createPlanarCollisionSystem(
-        planarCollidersFromObjects(
-          [architecture, ...decorById.values()],
-          VISITOR_EYE_HEIGHT,
-        ),
+        [
+          ...planarCollidersFromObjects([architecture, ...decorById.values()], VISITOR_EYE_HEIGHT),
+          ...currentDraft.scan ? scannedColliders(currentDraft.scan) : [],
+        ],
         .36,
         roomBounds,
       );
     };
+    if (currentDraft.scan) rebuildCollision();
     let onWalkIntent = () => undefined;
     let onWalkEscape = () => undefined;
     const navigation = createFirstPersonWalk(
@@ -2329,7 +2361,7 @@ function GallerySceneRenderer({
       return probe.quaternion.clone();
     };
     const fitMobileArrange = () => {
-      if (element.clientWidth > 900 || initial.visitor) return;
+      if ((!currentDraft.scan && element.clientWidth > 900) || initial.visitor) return;
       const pose = fitArrangeCamera(templateW, templateD, h, element.clientWidth / Math.max(1, element.clientHeight));
       camera.position.copy(pose.position); controls.target.copy(pose.target);
       controls.maxDistance = arrangeZoomLimit(templateW, templateD, pose.distance);
@@ -2343,7 +2375,11 @@ function GallerySceneRenderer({
       fov: 48,
     };
     const finalLook = new THREE.Vector3(0, VISITOR_EYE_HEIGHT, -1);
-    const walkPosition = new THREE.Vector3(0, VISITOR_EYE_HEIGHT, d / 2 - 1);
+    const enter = () => {
+      const start = new THREE.Vector3(0, VISITOR_EYE_HEIGHT, d / 2 - (currentDraft.scan ? .55 : 1));
+      return currentDraft.scan ? openWalkPosition(start, roomBounds, collision) : start;
+    };
+    const walkPosition = enter();
     const walkState = {
       position: walkPosition,
       quaternion: cameraQuaternionFor(walkPosition, finalLook),
@@ -2452,6 +2488,7 @@ function GallerySceneRenderer({
     const applyCutawayMode = () => {
       const active = isCutawayActive();
       roof.visible = ceilingPlane.visible = ceilingDetails.visible = !active;
+      scanned?.cutaway(active, currentDraft.ceiling);
       exteriorWalls.forEach((mesh) => {
         const material = mesh.material as THREE.MeshPhysicalMaterial;
         material.transparent = active;
@@ -2693,6 +2730,7 @@ function GallerySceneRenderer({
         VISITOR_EYE_HEIGHT,
         THREE.MathUtils.clamp(position.z, roomBounds.minZ, roomBounds.maxZ),
       );
+      if (currentDraft.scan) openWalkPosition(position, roomBounds, collision);
       walkState.position.copy(position);
       walkState.quaternion.copy(cameraQuaternionFor(position, target));
       walkState.fov = navigation.preferredFov();
@@ -2877,7 +2915,7 @@ function GallerySceneRenderer({
         controls.update();
       } else if (mode === "walk") {
         if (!setWalkPoseForSelected()) {
-          walkState.position.set(0, VISITOR_EYE_HEIGHT, d / 2 - 1);
+          walkState.position.copy(enter());
           walkState.quaternion.copy(
             cameraQuaternionFor(walkState.position, finalLook),
           );
@@ -3450,7 +3488,13 @@ function GallerySceneRenderer({
       nextSelectedId?: string,
       nextSelectedDecorId?: string,
     ) => {
-      const decorChanged = decorKey(next) !== decorKey(currentDraft);
+      const scanChanged = next.scan && next.scan !== currentDraft.scan &&
+        JSON.stringify(next.scan) !== JSON.stringify(currentDraft.scan);
+      if (scanChanged && next.scan) {
+        for (const child of [...scanDetails.children]) disposeAndRemove(scanDetails, child);
+        scanned = mountScannedRoom(next.scan, scanDetails, quality.tier === 'low');
+      }
+      const decorChanged = scanChanged || decorKey(next) !== decorKey(currentDraft);
       const surfacesChanged = next.floor !== currentDraft.floor || next.wall !== currentDraft.wall ||
         next.ceiling !== currentDraft.ceiling;
       const previousArt = currentDraft.artworks;
@@ -3537,6 +3581,7 @@ function GallerySceneRenderer({
       } else if (moved || next.ceiling !== currentDraft.ceiling)
         updateLightingLayout(lighting, next, w, d, h);
       currentDraft = next;
+      if (scanChanged || surfacesChanged) scanned?.cutaway(isCutawayActive(), next.ceiling);
       sceneRevision += 1;
       element.dataset.renderIdle = "false";
       if (initial.presentation) element.dataset.presentationIdle = "false";
@@ -3562,7 +3607,10 @@ function GallerySceneRenderer({
       premiumEnvironment?.apply(isCutawayActive(), currentDraft);
       currentSelectedId = nextSelectedId;
       currentSelectedDecorId = nextSelectedDecorId;
-      if (decorChanged) rebuildCollision();
+      if (decorChanged) {
+        rebuildCollision();
+        if (next.scan) openWalkPosition(walkState.position, roomBounds, collision);
+      }
       if (surfacesChanged || decorChanged || rigChanged) scheduleRoomReflection();
       if (shadowChanged) renderer.shadowMap.needsUpdate = true;
       element.dataset.ceiling = next.ceiling ?? "gallery";
@@ -3584,8 +3632,12 @@ function GallerySceneRenderer({
       storyArchitecture?.bind();
       element.dataset.roomDimensions = `${w} × ${d} × ${h}`;
       element.dataset.visitorEyeHeight = String(VISITOR_EYE_HEIGHT);
+      if (next.scan) {
+        element.dataset.scanFurniture = String(next.scan.version === 2 ? next.scan.furnishings.length : 0);
+        element.dataset.scanOpenings = String(next.scan.openings.length);
+      }
       element.dataset.architecture =
-        next.templateId === "pavilion"
+        next.scan ? "scanned-room" : next.templateId === "pavilion"
           ? "central-axis-four-side-galleries"
           : next.templateId;
       element.dataset.artworkLayout = next.artworks
@@ -3617,7 +3669,7 @@ function GallerySceneRenderer({
     storyArchitecture?.bind();
     syncDraft(currentDraft, currentSelectedId, currentSelectedDecorId);
     rebuildCollision();
-    if (premiumEnvironmentRequested(window.location.search)) {
+    if (!currentDraft.scan && premiumEnvironmentRequested(window.location.search)) {
       premiumEnvironment = attachPremiumEnvironment({
         requestKey: arrivalAttempt ? String(arrivalAttempt) : undefined,
         templateId: currentDraft.templateId, mobile: quality.tier === "low" ||
@@ -3696,7 +3748,7 @@ function GallerySceneRenderer({
     const galleryTourPoses = () => {
       const entranceTarget = new THREE.Vector3(0, VISITOR_EYE_HEIGHT, -1);
       const entrance = camera.position.clone().setY(VISITOR_EYE_HEIGHT);
-      const center = new THREE.Vector3(0, VISITOR_EYE_HEIGHT, currentDraft.templateId === "pavilion" ? 9 : 3);
+      const center = currentDraft.scan ? enter() : new THREE.Vector3(0, VISITOR_EYE_HEIGHT, currentDraft.templateId === "pavilion" ? 9 : 3);
       const poses: GalleryTourPose[] = [
         {
           position: entrance,
@@ -3985,6 +4037,7 @@ function GallerySceneRenderer({
               : mode === "overview"
                 ? 0.9
                 : 0.78;
+        scanned?.face(mesh.userData.wallId, insideRoom || facing <= .42);
         const nextOpacity = Math.abs(material.opacity - targetOpacity) < .001
           ? targetOpacity : THREE.MathUtils.lerp(material.opacity, targetOpacity, amount);
         changed ||= nextOpacity !== material.opacity;
@@ -4007,7 +4060,7 @@ function GallerySceneRenderer({
         element.dataset.arrangeZoomLimit = String(controls.maxDistance);
         element.dataset.cameraFar = String(camera.far);
       }
-      if (!initial.visitor && mode === "arrange" && width <= 900 && previousAspect && aspect !== previousAspect) {
+      if (!initial.visitor && mode === "arrange" && (currentDraft.scan || width <= 900) && previousAspect && aspect !== previousAspect) {
         const direction = camera.position.clone().sub(controls.target);
         const before = fitArrangeCamera(w, d, h, previousAspect, direction);
         const after = fitArrangeCamera(w, d, h, aspect, direction);

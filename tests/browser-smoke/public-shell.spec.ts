@@ -65,6 +65,42 @@ test('opens Obsidian from the homepage action and loads the Create Space shell w
   expect(pageErrors).toEqual([]);
 });
 
+test('Create a Space offers the guided scan beside the three templates before requesting a camera', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: async () => {
+          document.documentElement.dataset.cameraRequested = 'yes';
+          throw new DOMException('No camera', 'NotAllowedError');
+        },
+      });
+    }
+  });
+  await page.goto('/#/create', { waitUntil: 'domcontentloaded' });
+  const choices = page.locator('.template-grid');
+  await expect(choices.getByRole('heading', { level: 2 })).toHaveText([
+    'The White Cube', 'Warm Gallery', 'The Grand Forum', 'Scan your room',
+  ]);
+  const scan = choices.getByRole('link', { name: /Scan your room/ });
+  await expect(scan).toHaveAttribute('href', '/room-lab/?from=create');
+  await expect.poll(() => scan.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  for (const [width, height] of [[1440, 1000], [320, 568], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const box = await scan.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+    if (width !== 320) {
+      await expect(scan).toBeInViewport();
+      await page.screenshot({ path: info.outputPath(`create-options-${width}.png`), fullPage: true });
+    }
+  }
+  await scan.press('Enter');
+  await expect(page).toHaveURL(/\/room-lab\/\?from=create$/);
+  await expect(page.locator('#startGuide')).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-camera-requested', 'yes');
+});
+
 test('the showcase collection stays distinct and opens Obsidian from its preview on mobile', async ({ page }, info) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'connection', {

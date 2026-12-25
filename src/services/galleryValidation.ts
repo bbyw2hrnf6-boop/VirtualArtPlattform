@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
-import { getTemplate } from '../features/gallery/templates';
+import { problem } from '../../room-lab/plan.mjs';
+import { getTemplate, type GalleryTemplate } from '../features/gallery/templates';
 import {
   FORUM_INTERIOR_WALLS,
   isShortGalleryWall,
@@ -188,11 +189,10 @@ function ensureUnique(values: Array<string | undefined>, recordId: string, field
   if (new Set(present).size !== present.length) invalid(recordId, field, 'expected unique values');
 }
 
-function parseArtwork(value: unknown, index: number, templateId: TemplateId, recordId: string, requireSource: boolean): Artwork {
+function parseArtwork(value: unknown, index: number, template: GalleryTemplate, recordId: string, requireSource: boolean): Artwork {
   const field = `artworks[${index}]`;
   const item = recordValue(value, recordId, field);
-  const template = getTemplate(templateId);
-  const wall = enumValue(item.wall, availableWalls(templateId), recordId, `${field}.wall`);
+  const wall = enumValue(item.wall, availableWalls(template.id), recordId, `${field}.wall`);
   const wallWidth = isShortGalleryWall(wall)
     ? wall.startsWith('divider') ? (template.dividerWidth ?? 6.2) : template.dimensions[0] / 4
     : wall === 'north' || wall === 'south' ? template.dimensions[0] : template.dimensions[1];
@@ -225,10 +225,9 @@ function parseArtwork(value: unknown, index: number, templateId: TemplateId, rec
   };
 }
 
-function parseDecor(value: unknown, index: number, templateId: TemplateId, recordId: string): DecorPlacement {
+function parseDecor(value: unknown, index: number, template: GalleryTemplate, recordId: string): DecorPlacement {
   const field = `decor[${index}]`;
   const item = recordValue(value, recordId, field);
-  const template = getTemplate(templateId);
   return {
     id: stringValue(item.id, recordId, `${field}.id`, 100, 1),
     type: enumValue(item.type, DECOR_IDS, recordId, `${field}.type`),
@@ -248,14 +247,18 @@ export function validateGalleryDraft(value: unknown, options: DraftValidationOpt
   const templateId = enumValue(data.templateId, TEMPLATE_IDS, recordId, 'templateId');
   if (!Array.isArray(data.artworks)) invalid(recordId, 'artworks', 'expected a list');
   if (!Array.isArray(data.decor)) invalid(recordId, 'decor', 'expected a list');
-  const maximumArtworks = getTemplate(templateId).maxArtworks;
+  if (data.scan !== undefined && (templateId !== 'white-cube' || problem(data.scan)))
+    invalid(recordId, 'scan', 'expected a reviewed room plan');
+  const scan = data.scan as GalleryDraft['scan'];
+  const template = getTemplate(templateId, scan);
+  const maximumArtworks = template.maxArtworks;
   if (data.artworks.length > maximumArtworks) invalid(recordId, 'artworks', `expected no more than ${maximumArtworks} artworks`);
   if (options.requireArtworkSources && data.artworks.length === 0) invalid(recordId, 'artworks', 'expected at least one artwork');
   if (data.decor.length > MAX_DECOR) invalid(recordId, 'decor', `expected no more than ${MAX_DECOR} objects`);
 
   const ceiling = data.ceiling === undefined ? 'gallery' : enumValue(data.ceiling, CEILING_FINISHES, recordId, 'ceiling');
-  const decor = data.decor.map((item, index) => parseDecor(item, index, templateId, recordId));
-  const artworks = data.artworks.map((item, index) => parseArtwork(item, index, templateId, recordId, options.requireArtworkSources ?? false));
+  const decor = data.decor.map((item, index) => parseDecor(item, index, template, recordId));
+  const artworks = data.artworks.map((item, index) => parseArtwork(item, index, template, recordId, options.requireArtworkSources ?? false));
   ensureUnique(decor.map((item) => item.id), recordId, 'decor.id');
   ensureUnique(artworks.map((item) => item.id), recordId, 'artworks.id');
   ensureUnique(artworks.map((item) => item.assetId), recordId, 'artworks.assetId');
@@ -263,6 +266,7 @@ export function validateGalleryDraft(value: unknown, options: DraftValidationOpt
     title: stringValue(data.title, recordId, 'title', 100, 1),
     artist: stringValue(data.artist, recordId, 'artist', 100, 1),
     templateId,
+    ...(scan ? { scan } : {}),
     wall: enumValue(data.wall, WALL_FINISHES, recordId, 'wall'),
     floor: enumValue(data.floor, FLOOR_FINISHES, recordId, 'floor'),
     ceiling,

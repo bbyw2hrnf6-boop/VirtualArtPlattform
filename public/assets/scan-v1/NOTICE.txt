@@ -1,0 +1,14 @@
+LIEUVA on-device room recognition, 2026-12-25
+
+PP-MobileSeg Base trained on ADE20K, PaddlePaddle / PaddleSeg contributors
+https://github.com/PaddlePaddle/PaddleSeg/tree/3c4db66de1d9d59d0628ed87590b6308a2f4aa2a
+ONNX export by srom5
+https://huggingface.co/srom5/pp-mobileseg-base-ade20k-onnx/tree/3d2263fef56e6e9ad46292c76df5bde354ff9261
+License: Apache License 2.0, see MOBILESEG-LICENSE.txt.
+Changes by LIEUVA: per-channel int8 weight storage with dequantization
+and low-resolution argmax labels in place of full-resolution logits.
+No changes to training or use of customer photos for training.
+
+ONNX Runtime Web 1.22.0, Copyright (c) Microsoft Corporation.
+https://github.com/microsoft/onnxruntime/tree/v1.22.0
+License: MIT, see ORT-LICENSE.txt and ORT-NOTICES.txt.

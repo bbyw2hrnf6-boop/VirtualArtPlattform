@@ -30,6 +30,7 @@ function artworkSignature(artwork: GalleryDraft["artworks"][number]) {
 export function galleryDraftSignature(draft: GalleryDraft): string {
   return JSON.stringify({
     templateId: draft.templateId,
+    scan: draft.scan,
     title: draft.title,
     artist: draft.artist,
     wall: draft.wall,

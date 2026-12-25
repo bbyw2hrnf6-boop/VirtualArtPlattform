@@ -167,5 +167,21 @@ body:has(#captureDialog[open]){overflow:hidden}
 #sizes[open]>*:last-child{margin-bottom:14px}
 #reviewHelp{font-size:13px}
 #checkModel{border-block:1px solid var(--line);padding-block:10px}
-#emptyRoom{background:var(--acid);color:var(--ink)}
 body:has(#itemDialog[open]){overflow:hidden}
+#series[open]{display:grid;gap:6px}
+#series summary{font-weight:600}
+#processing{border:0;border-radius:16px;background:var(--paper);color:var(--ink);width:min(440px,92vw);padding:26px}
+#processing::backdrop{background:#121711ad}
+#processing progress{width:100%;accent-color:#55731b;margin:18px 0}
+#processing button{margin-top:10px}
+#transferError{color:#953b24}
+#emptyRoom{color:var(--ink);background:transparent;border-color:var(--ink)}
+#transferHint{margin-top:-6px}
+@media(max-width:600px){
+  #photos .heading p{display:none}
+  #photos .heading{margin-block:18px}
+  #photos .stage:has(#frame[hidden]){max-height:24svh}
+  #guide{max-height:24svh;padding:3%}
+  #startScan h2{font-size:30px}
+  #startScan{gap:9px}
+}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { furnish, stucco, walkTarget } from './furnish.mjs';
+import { furnish, stucco, walkTarget, wallFace, windowSky } from './furnish.mjs';
+import { studioFinishes } from './palette.mjs';
 import { floorColors, wallColors, roomFinish } from '../src/features/gallery/scene/roomFinishes.ts';
 import { waitForSceneTextures } from '../src/features/gallery/scene/sceneReadiness.ts';
 import { downlights, frameQueue, shellKey } from './finish.mjs';
@@ -136,6 +137,7 @@ function surfaces(tiles, compact) {
       floor: Object.hasOwn(floorColors, room.floorFinish) ? room.floorFinish : 'oak',
       ceiling: 'chalk',
     };
+    if (room.matchStudio) Object.assign(profile,studioFinishes(room,room.studioOverrides));
     const active = new Map();
     scene.traverse(mesh => {
       const surface = mesh.material;
@@ -161,7 +163,8 @@ function surfaces(tiles, compact) {
         const loaded = finish.map.image?.width > 1;
         const c = loaded ? mean : fallback.mean;
         surface.map = loaded ? finish.map : fallback.map;
-        surface.color.setRGB(tint.r / c.r, tint.g / c.g, tint.b / c.b);
+        if (room.matchStudio && role !== 'ceiling' && loaded) surface.color.setScalar(1);
+        else surface.color.setRGB(tint.r / c.r, tint.g / c.g, tint.b / c.b);
       };
       active.set(key, mesh);
     });
@@ -273,31 +276,6 @@ function wallMap(w, h, lights, photo, openings, items = [], target) {
       c.fillRect(p.x - p.width / 2, h - p.y - p.height / 2, p.width, p.height);
     }
   }, target);
-}
-
-// Cut out rectangular openings in wall space and preserve continuous UVs.
-// Local +X is right as viewed from inside. Local +Z points into the room.
-function wallFace(w, h, openings) {
-  const bounds = (length, key, size) => [0, length, ...openings.flatMap(o =>
-    [-.5, .5].map(k => clamp(o[key] + k * o[size], 0, length)))].sort((a, b) => a - b);
-  const xs = bounds(w, 'x', 'width'), ys = bounds(h, 'y', 'height');
-  const points = [], uvs = [];
-  for (let i = 1; i < xs.length; i++) {
-    for (let j = 1; j < ys.length; j++) {
-      const l = xs[i - 1], r = xs[i], b = ys[j - 1], t = ys[j];
-      if (l === r || b === t || openings.some(o =>
-        abs(l + r - 2 * o.x) < o.width && abs(b + t - 2 * o.y) < o.height)) continue;
-      for (const [x, y] of [[l, b], [r, b], [r, t], [l, b], [r, t], [l, t]]) {
-        points.push(x, y, 0);
-        uvs.push(x / w, y / h);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 // Return large backing stores immediately on mobile. Never resize source
@@ -464,6 +442,7 @@ function buildRoom(room, tiles, finishes, photos, compact) {
   sun.position.set(.38, 1, -1.05).applyAxisAngle(new THREE.Vector3(0, 1, 0), -(primary?.wall || 0) * PI / 2);
   scene.add(new THREE.HemisphereLight('#f0f6ff', '#edd4be', .64), sun);
   const { add, box, texture, use, assemble, release } = layer();
+  const sky = primary && room.matchStudio ? new THREE.MeshBasicMaterial({map:use(windowSky())}) : tiles.sky;
   const ceiling = new THREE.Group();
   scene.add(ceiling);
   function slab(top) {
@@ -537,12 +516,13 @@ function buildRoom(room, tiles, finishes, photos, compact) {
       for (const dx of [-1, 1]) box(group, x + dx * a / 2, y, -.055, .074, b, .16, trim);
       box(group, x, y + b / 2, -.055, a + .074, .074, .16, trim);
       if (kind === 'window') {
-        add(group, new THREE.PlaneGeometry(a, b), tiles.sky, x, y, -.13);
+        add(group, new THREE.PlaneGeometry(a, b), sky, x, y, -.13);
         for (const sign of [-1, 1]) {
           box(group, x + sign * (a / 2 - .044), y, -.109, .032, b, .036, bronze);
           box(group, x, y + sign * (b / 2 - .044), -.109, a, .032, .036, bronze);
         }
         box(group, x, y, -.08, .048, b, .054, bronze);
+        box(group, x, y, -.046, .014, b, .017, brass);
         box(group, x, bottom, -.016, a + .13, .047, .25, trim);
         box(group, x, bottom - .04, .013, a + .1, .035, .031, trim);
       } else {
@@ -688,7 +668,7 @@ export function createViewer(canvas, onChange = () => {}, { compact = window.mat
     const key = shellKey(next);
     const rebuild = shell !== key || next.walls.some((_, i) => photos[i] !== wallImages[i]);
     const current = rebuild ? buildRoom(next, tiles, finishes, wallImages, compact) : previous;
-    const selected = JSON.stringify([next.wallFinish, next.floorFinish]);
+    const selected = JSON.stringify([next.wallFinish, next.floorFinish, next.matchStudio, next.studioOverrides]);
     try {
       current.update(next, artImages);
       if (rebuild || finishKey !== selected)

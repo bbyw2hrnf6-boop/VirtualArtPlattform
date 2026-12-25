@@ -21,13 +21,8 @@ import { Logo } from "./components/Logo";
 import { SpaceShareMenu } from "./components/SpaceShareMenu";
 import { FullscreenButton } from "./components/FullscreenButton";
 import { PRODUCT_BRAND } from "./config/brand";
-import { TEMPLATES } from "./features/gallery/templates";
-import {
-  autoCurateGallery,
-  type CurationStyle,
-  type CurationScope,
-  type CurationReport,
-} from "./features/gallery/autoCurator";
+import { TEMPLATES, getTemplate } from "./features/gallery/templates";
+import type { CurationStyle, CurationScope, CurationReport } from "./features/gallery/autoCurator";
 import {
   type Artwork,
   type DecorId,
@@ -153,6 +148,7 @@ const GalleryScene = lazy(() =>
     default: module.GalleryScene,
   })),
 );
+const ScannedRoomTools = lazy(() => import("./features/gallery/editor/ScannedRoomTools"));
 const ForestPage = lazy(() => import("./features/showcase/ForestPage"));
 const ObsidianPage = lazy(() => import("./features/showcase/ObsidianPage"));
 const DannyDemoPage = lazy(() => import("./features/demo/DannyDemoPage"));
@@ -661,6 +657,15 @@ function MvpDataNotice() {
   );
 }
 
+// A scan creates a measured Studio draft, never a fourth gallery template ID.
+const scanChoice = {
+  id: "scan",
+  index: "04",
+  name: "Scan your room",
+  label: "Guided · From photos",
+  bestFor: "Capture four walls and the ceiling, then check your 3D model.",
+} as const;
+
 function TemplatePicker({
   onChoose,
 }: {
@@ -687,7 +692,7 @@ function TemplatePicker({
           Choose your <em>space.</em>
         </h1>
         <p>
-          Choose a room, then adjust the light, finishes and layout in Studio.
+          Start with a template or scan your own room. Add your art in Studio.
         </p>
         <button
           type="button"
@@ -700,47 +705,64 @@ function TemplatePicker({
         </button>
       </div>
       <div className="template-grid">
-        {TEMPLATES.map((template) => {
+        {[...TEMPLATES, scanChoice].map((template) => {
+          const scan = template.id === "scan";
           const projects = savedProjects.filter(
-            (project) => project.templateId === template.id,
+            (project) => (project.draft.scan ? "scan" : project.templateId) === template.id,
+          );
+          const facts = scan
+            ? [["Shape", "Rectangle"], ["Photos", "5 guided"], ["Input", "Camera or files"]]
+            : [
+                ["Scale", `${template.dimensions[0]} × ${template.dimensions[1]} m`],
+                ["Light", template.defaultLighting],
+                ["Material", template.materialIdentity.wall],
+              ];
+          const preview = (
+            <>
+              <span className="template-number">{template.index}</span>
+              <span className="template-preview">
+                <img
+                  src={scan ? "/assets/templates/scan-room.svg" : `./assets/templates/${template.id}-preview.webp?v=studio-4`}
+                  width="1440"
+                  height="1000"
+                  decoding="async"
+                  alt=""
+                />
+                {projects.length > 0 && (
+                  <b className="template-draft-badge">
+                    {projects.length} local project{projects.length === 1 ? "" : "s"}
+                  </b>
+                )}
+                <span>{scan ? "Start scan" : "Start project"} ↗</span>
+              </span>
+            </>
           );
           return (
             <article
               className={`template-card template-card--${template.id}`}
               key={template.id}
             >
-              <button
-                type="button"
-                className="template-card-main"
-                aria-label={`Start project in ${template.name}`}
-                onClick={() =>
-                  onChoose(template.id, createGalleryProjectId(template.id))
-                }
-              >
-                <span className="template-number">{template.index}</span>
-                <div className="template-preview">
-                  <img
-                    src={`./assets/templates/${template.id}-preview.webp?v=studio-4`}
-                    width="1440"
-                    height="1000"
-                    decoding="async"
-                    alt={`${template.name} environment preview`}
-                  />
-                  {projects.length > 0 && (
-                    <b className="template-draft-badge">
-                      {projects.length} local project{projects.length === 1 ? "" : "s"}
-                    </b>
-                  )}
-                  <span>Start project ↗</span>
-                </div>
-              </button>
+              {scan ? (
+                <a className="template-card-main" href="/room-lab/?from=create" aria-label="Start scan · Scan your room">
+                  {preview}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="template-card-main"
+                  aria-label={`Start project in ${template.name}`}
+                  onClick={() => onChoose(template.id, createGalleryProjectId(template.id))}
+                >
+                  {preview}
+                </button>
+              )}
               <p>{template.label}</p>
               <h2>{template.name}</h2>
               <small>{template.bestFor}</small>
               <dl className="template-environment-facts">
-                <div><dt>Scale</dt><dd>{template.dimensions[0]} × {template.dimensions[1]} m</dd></div>
-                <div><dt>Light</dt><dd>{template.defaultLighting}</dd></div>
-                <div><dt>Material</dt><dd>{template.materialIdentity.wall}</dd></div>
+                {facts.map(([label, value]) => (
+                  <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+                ))}
               </dl>
               {projects.length > 0 && (
                 <div className="template-project-list" aria-label={`${template.name} saved projects`}>
@@ -749,7 +771,7 @@ function TemplatePicker({
                     <button
                       key={project.projectId}
                       type="button"
-                      onClick={() => onChoose(template.id, project.projectId)}
+                      onClick={() => onChoose(project.templateId, project.projectId)}
                     >
                       <span>{project.publication ? "Live · " : ""}{project.draft.title}</span>
                       <time dateTime={project.savedAt}>
@@ -764,7 +786,7 @@ function TemplatePicker({
         })}
       </div>
       <p className="picker-footnote">
-        Every template opens in {PRODUCT_BRAND.name} Studio.
+        Room photos stay on this device. You can review your scan before opening Studio.
       </p>
     </main>
   );
@@ -920,11 +942,11 @@ function Studio({
   const [saveStatus, setSaveStatus] = useState<
     "checking" | "ready" | "saving" | "saved" | "error"
   >("checking");
-  const [toolSheet, setToolSheet] = useState<"peek" | "half" | "full">(() =>
-    usesCompactInteractionLayout() ? "peek" : "half",
-  );
+  const [requestedSheet, setToolSheet] = useState<"peek" | "half" | "full">("peek");
   const toolSheetHandle = useRef<HTMLButtonElement>(null);
   const [mobileTool, setMobileTool] = useState<StudioTool | null>(null);
+  // A desktop Arrange/Walk session can resize into compact mode without a selected tool.
+  const toolSheet = mobileTool ? requestedSheet : "peek";
   const toolDockButtons = useRef<Partial<Record<StudioTool, HTMLButtonElement | null>>>({});
   const lastTool = useRef<StudioTool>('artwork');
   const toolPanel = useRef<HTMLElement>(null);
@@ -949,9 +971,7 @@ function Studio({
   const resumePublishAfterAccount = useRef(false);
   const publishButton = useRef<HTMLButtonElement>(null);
   const editorDirectoryButton = useRef<HTMLButtonElement>(null);
-  const previousToolSheet = useRef<"peek" | "half" | "full">(
-    usesCompactInteractionLayout() ? "peek" : "half",
-  );
+  const previousToolSheet = useRef<"peek" | "half" | "full">("peek");
   const editorMode = useRef<"arrange" | "walk">("arrange");
   const sceneCapture = useRef<GallerySceneCapture | null>(null);
   // Inspectors follow long lists. Reveal the controls once per selection,
@@ -966,8 +986,7 @@ function Studio({
   const selected = draft.artworks.find((item) => item.id === selectedId);
   const previousWork = selected && previousWorks.get(selected.id);
   const selectedDecor = draft.decor.find((item) => item.id === selectedDecorId);
-  const roomTemplate =
-    TEMPLATES.find((item) => item.id === draft.templateId) ?? TEMPLATES[0];
+  const roomTemplate = getTemplate(draft.templateId, draft.scan);
   const roomDimensions = roomTemplate.dimensions;
   const maxArtworks = roomTemplate.maxArtworks;
   const decorLimitX = roomDimensions[0] / 2 - 0.5;
@@ -1038,7 +1057,7 @@ function Studio({
             resetDraft(stored.draft);
             setStorageReady(true);
             setSaveStatus("saved");
-          } else if (consumeStudioHandoff(initialProjectId)) {
+          } else if (consumeStudioHandoff(initialProjectId, !!stored.draft.scan)) {
             resetDraft(stored.draft);
             setStorageReady(true);
             setSaveStatus("saved");
@@ -1383,6 +1402,7 @@ function Studio({
     setCurating(true);
     if (usesCompactInteractionLayout()) setToolSheet("peek");
     try {
+      const { autoCurateGallery } = await import("./features/gallery/autoCurator");
       const result = await autoCurateGallery(
         source,
         roomTemplate,
@@ -1468,27 +1488,21 @@ function Studio({
           );
           continue;
         }
-        const withArtwork = {
-          ...working,
-          artworks: [...working.artworks, artwork],
-        };
-        const preferredWalls = [
-          artwork.wall,
-          ...availableWalls(working.templateId).filter(
-            (wall) => wall !== artwork.wall,
-          ),
-        ];
-        const placement = preferredWalls
-          .map((wall) =>
-            findAvailableArtworkPlacement(
-              withArtwork,
-              artwork.id,
-              wall,
-              wall === artwork.wall ? artwork.x : 0,
-              DEFAULT_ARTWORK_EYE_LINE_METRES,
-            ),
-          )
-          .find(Boolean);
+        const preferredWalls = [artwork.wall, ...availableWalls(working.templateId)
+          .filter(wall => wall !== artwork.wall)];
+        // Real homes have shorter walls and furniture. Try a smaller, valid
+        // hanging before declining a work that won't fit at gallery scale.
+        const sizes = working.scan ? [artwork.scale, .7, .55, .45] : [artwork.scale];
+        let placement;
+        for (const scale of sizes) {
+          const withArtwork = { ...working, artworks: [...working.artworks, { ...artwork, scale }] };
+          for (const wall of preferredWalls) {
+            placement = findAvailableArtworkPlacement(withArtwork, artwork.id, wall,
+              !working.scan && wall === artwork.wall ? artwork.x : 0, DEFAULT_ARTWORK_EYE_LINE_METRES);
+            if (placement) break;
+          }
+          if (placement) break;
+        }
         if (!placement) {
           failures.push(
             `${artwork.title} is too large for every available wall at a safe scale.`,
@@ -2143,8 +2157,13 @@ function Studio({
             <button type="button" disabled={!storageReady || leaving || publishing || uploading || curating}
               onClick={() => void goToWorkspace(mySpaces)}>My Spaces ↗</button>
             <button type="button" disabled={!storageReady || leaving || publishing || uploading || curating}
-              onClick={() => void goToWorkspace('./room-lab/')}>Room Lab · Beta ↗</button>
+              onClick={() => void goToWorkspace('./room-lab/')}>Scan your room ↗</button>
           </nav>
+          {draft.scan && (
+            <Suspense fallback={null}>
+              <ScannedRoomTools draft={draft} onChange={setDraft} onError={setPlacementError} />
+            </Suspense>
+          )}
           <section className="mobile-tool-more" data-studio-tool="more" aria-label="More Studio tools">
             <button type="button" onClick={() => chooseMobileTool('ceiling')}>Ceiling <span aria-hidden="true">↗</span></button>
             <button type="button" onClick={() => chooseMobileTool('objects')}>Objects <span aria-hidden="true">↗</span></button>
@@ -2746,7 +2765,8 @@ function Studio({
         </aside>
         <MobileStudioTools active={toolSheet === 'peek' ? null : mobileTool} onChoose={chooseMobileTool} buttons={toolDockButtons} />
         <section className="canvas-wrap">
-          <GalleryScene
+          {/* Keep the template preview during recovery. Never mount a fixed template over a scan. */}
+          {(storageReady || (recoveryDraft && !recoveryDraft.draft.scan)) && <GalleryScene
             draft={draft}
             selectedId={selectedId}
             selectedDecorId={selectedDecorId}
@@ -2762,7 +2782,7 @@ function Studio({
             artworkDirectoryExpanded={editorDirectoryOpen}
             artworkButtonRef={editorDirectoryButton}
             onOpenArtworkDirectory={() => setEditorDirectoryOpen(true)}
-          />
+          />}
           {visibleEditorMode === "walk" && (
             <div className="draft-preview-status" role="status">
               <strong>Draft preview</strong>
@@ -2771,7 +2791,7 @@ function Studio({
           )}
           <div className="canvas-badge">
             <span>{visibleEditorMode === "walk" ? "Draft preview" : "Editing"}</span>
-            {TEMPLATES.find((item) => item.id === draft.templateId)?.name}
+            {roomTemplate.name}
           </div>
           {curating && (
             <div
@@ -2846,6 +2866,7 @@ function Studio({
       )}
       {publishReviewOpen && (
         <PublishReviewDialog
+          scan={draft.scan}
           issues={publishIssues}
           blockers={publishBlockers.length}
           publishing={publishing}
@@ -2937,6 +2958,7 @@ function RecoveryDialog({
 }
 
 function PublishReviewDialog({
+  scan,
   issues,
   blockers,
   publishing,
@@ -2962,6 +2984,7 @@ function PublishReviewDialog({
   onCreatorProfileListedChange,
   onOpenAccount,
 }: {
+  scan?: GalleryDraft["scan"];
   issues: PublishReviewIssue[];
   blockers: number;
   publishing: boolean;
@@ -3034,6 +3057,7 @@ function PublishReviewDialog({
             {warnings} warning{warnings === 1 ? "" : "s"}
           </span>
         </div>
+        {scan && <p className="studio-review-note">Visitors receive the room dimensions ({scan.width} × {scan.depth} × {scan.height} m), colours, openings and visible furniture. Hidden furniture and scan photos stay on this device.</p>}
         <div className="publish-cover-review">
           {coverSrc ? (
             <img
@@ -3620,7 +3644,7 @@ function PublishedGallery({ id }: { id: string }) {
           onRetryContent={() => setLoadAttempt((attempt) => attempt + 1)}
           visitor
           viewMode={viewMode}
-          playIntro
+          playIntro={!gallery.scan}
           focusArtwork={directoryFocus}
           onArtworkFocus={setArtworkFocus}
           onViewModeChange={changeView}

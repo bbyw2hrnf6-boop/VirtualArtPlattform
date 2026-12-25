@@ -3,6 +3,7 @@ import { detectOutline } from './outline.mjs';
 import { detectScene } from './detect.mjs';
 import { span, round, resize as resizePlan } from './plan.mjs';
 import { letters, opening, suggestions, fitDetail, modelProblem } from './model.mjs';
+import { semanticDetails } from './semantic.mjs';
 import { preview } from './preview.mjs';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +14,7 @@ const presets = {
 };
 
 // Keep original photos separate from both the clockwise series and saved plans.
-export function scanPhotos(walls,ceiling) {
+export function scanPhotos(walls,ceiling,floor) {
   const slots = [];
   for (const image of walls) {
     const data=image.getContext('2d').getImageData(0,0,image.width,image.height);
@@ -22,11 +23,21 @@ export function scanPhotos(walls,ceiling) {
     const duplicate=slots.some(s=>isDuplicate(s.analysis,analysis));
     slots.push({image,analysis,duplicate,guided:true,quad:analysis.aspect ? quad : []});
   }
-  return {walls,ceiling,slots,analyses:slots.map(s=>s.duplicate?null:s.analysis)};
+  return {walls,ceiling,floor,slots,analyses:slots.map(s=>s.duplicate?null:s.analysis)};
 }
 
 export function review(scan, initial) {
-  const details=scan.saved ?? detectScene(initial,scan.slots,scan.ceiling);
+  const details=scan.saved ?? detectScene(initial,scan.slots,scan.ceiling,scan.floor);
+  if (scan.frames) {
+    const model=semanticDetails(initial,scan.frames);
+    // Keep distinct conventional detections when the classifier abstains.
+    const merge=(objects,basic)=>[...objects,...basic.filter(b=>!objects.some(o=>o.wall===b.wall && o.kind===b.kind))];
+    details.openings=merge(model.openings,details.openings);
+    details.furniture=merge(model.furniture,details.furniture);
+    initial.walls=model.walls;
+    if (!scan.floor && model.floor) details.floor=model.floor;
+  }
+  initial.floor=details.floor??initial.floor;
   initial.ceiling=details.ceiling;
   const sizes={...initial}; delete sizes.sources;
   let plan={version:1,...sizes,art:scan.saved?.art||[],openings:[]}, turn=0, editing;
@@ -129,7 +140,7 @@ export function review(scan, initial) {
   draw();
   return {
     resize, draw, get plan(){return plan;}, get items(){return furniture;},
-    get hasStored(){return !!stored.length;},
+    get allItems(){return [...stored,...furniture];}, get hasStored(){return !!stored.length;},
     toggle(room) {
       // Validate against any openings and art added since the room was emptied.
       const next=stored.length ? [...stored,...furniture] : [];

@@ -1092,6 +1092,7 @@ export class FirebaseGalleryRepository implements GalleryRepository {
         title: gallery.title,
         artist: gallery.artist,
         templateId: gallery.templateId,
+        ...(gallery.scan ? { scan: gallery.scan } : {}),
         wall: gallery.wall,
         floor: gallery.floor,
         ceiling: gallery.ceiling,

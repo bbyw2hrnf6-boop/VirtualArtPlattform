@@ -1,3 +1,4 @@
+import { scanExclusions, scanFootprints } from "../scanGeometry";
 import { getTemplate, type GalleryTemplate } from "../templates";
 import {
   FORUM_INTERIOR_WALLS,
@@ -125,7 +126,7 @@ function wallDimensions(template: GalleryTemplate, wall: WallId) {
 }
 
 export function artworkHorizontalBounds(draft: GalleryDraft, artwork: Artwork) {
-  const surface = wallDimensions(getTemplate(draft.templateId), artwork.wall);
+  const surface = wallDimensions(getTemplate(draft.templateId, draft.scan), artwork.wall);
   const { width } = artworkOuterSize(artwork);
   return {
     min: minimumGridValue(
@@ -158,7 +159,7 @@ export function distributeArtworksOnWall(
           "Unlock every visible artwork on this wall before distributing the group.",
       },
     };
-  const surface = wallDimensions(getTemplate(draft.templateId), wall);
+  const surface = wallDimensions(getTemplate(draft.templateId, draft.scan), wall);
   const spread = surface.width * Math.min(0.44, 0.25 + artworks.length * 0.025);
   let working: GalleryDraft = {
     ...draft,
@@ -306,7 +307,7 @@ export function validateArtworkPlacement(
   draft: GalleryDraft,
   artwork: Artwork,
 ): PlacementIssue | null {
-  const template = getTemplate(draft.templateId);
+  const template = getTemplate(draft.templateId, draft.scan);
   if (
     !finite(artwork.aspect, artwork.x, artwork.y, artwork.scale) ||
     artwork.aspect <= 0
@@ -353,7 +354,7 @@ export function validateArtworkPlacement(
         "The complete artwork must stay clear of the wall edges, floor, and ceiling.",
     };
   }
-  const exclusion = wallExclusions(template).find(
+  const exclusion = (draft.scan ? scanExclusions(draft.scan) : wallExclusions(template)).find(
     (item) =>
       item.wall === artwork.wall &&
       rectanglesOverlap(
@@ -462,7 +463,7 @@ export function findAvailableArtworkPlacement(
 ): Pick<Artwork, "wall" | "x" | "y" | "scale"> | null {
   const artwork = draft.artworks.find((item) => item.id === artworkId);
   if (!artwork || !galleryWalls(draft.templateId).includes(wall)) return null;
-  const template = getTemplate(draft.templateId);
+  const template = getTemplate(draft.templateId, draft.scan);
   const surface = wallDimensions(template, wall);
   const size = artworkOuterSize(artwork);
   if (
@@ -703,11 +704,11 @@ export function validateDecorPlacement(
       message: "Object size must stay between 0.50× and 1.80×.",
     };
   }
-  const template = getTemplate(draft.templateId);
+  const template = getTemplate(draft.templateId, draft.scan);
   // Saved drafts use the historic +sin XZ projection. Preserve their exact
   // publish/restore checks. New poses must also fit the actual Three.js Y
   // rotation, where local +X points towards -Z at a positive quarter turn.
-  const proposal = mode === "proposal";
+  const proposal = mode === "proposal" || !!draft.scan;
   for (const sign of proposal ? [1, -1] : [1]) {
     const footprint = decorRectangle(decor, sign);
     if (!roomContains(footprint, template)) {
@@ -719,7 +720,7 @@ export function validateDecorPlacement(
       };
     }
     const guarded = decorRectangle(decor, sign, DECOR_GAP);
-    const architecture = architectureFootprints(template, sign).find((item) =>
+    const architecture = (draft.scan ? scanFootprints(draft.scan) : architectureFootprints(template, sign)).find((item) =>
       orientedRectanglesOverlap(guarded, item),
     );
     if (architecture) {
@@ -799,7 +800,7 @@ export function findAvailableDecorPlacement(
   preferredX = decor.x,
   preferredZ = decor.z,
 ): DecorPlacement | null {
-  const template = getTemplate(draft.templateId);
+  const template = getTemplate(draft.templateId, draft.scan);
   const step = template.id === "pavilion" ? 0.5 : 0.3;
   const candidates: Array<{ x: number; z: number; distance: number }> = [
     { x: snap(preferredX), z: snap(preferredZ), distance: -1 },

@@ -151,3 +151,7 @@ Studio objects in `src/features/gallery/scene/designObjects.ts`. The offline
 renderer uses the same geometry and the existing LIEUVA walnut, travertine,
 limestone and marble textures. It introduces no external media. Regenerate
 with `node --experimental-strip-types scripts/studio-objects.mjs`.
+
+## Local scene recognition
+
+The [scan package](./public/assets/scan-v1/NOTICE.txt) combines PP-MobileSeg Base (PaddlePaddle, ADE20K, Apache 2.0) with the MIT-licensed WebAssembly runtime from onnxruntime-web 1.22.0. Its notice, upstream licences and third-party notices ship beside these assets. The srom5 ONNX source at the revision in the notice has SHA-256 `7ce5e6dd5ca4496bab5b995dc14b6c5218d48f75c0abbb5c90093473614c033f`. We compressed large weights to int8 and return the most likely class per 64 × 64 cell. The scan package tests pin the derivatives and cap their combined on-demand transfer size.

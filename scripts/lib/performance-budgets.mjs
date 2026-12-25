@@ -42,7 +42,10 @@ export const PERFORMANCE_RELEASE_CEILINGS = Object.freeze({
   // My Spaces and Hub share a lazy Room Lab list, plan preview and account
   // adapter. Together with the new shared Studio finishes chunk the production
   // build adds 3.5 KB. Bound this to 4 KiB JS and 640 B CSS, no entry increase.
-  jsGzip: 650_016,
+  // Shared furnishing geometry, validation and scan-to-Studio handoff: +8 KiB.
+  // Furnishing contact shadows, lighting and palette matching: +4 KiB.
+  // Local inference assets are pinned and capped separately in room-lab-semantic.
+  jsGzip: 662_304,
   // Current verified aggregate is 58,501 B after the showcase CSS build.
   // Ten bytes of headroom avoid a one-byte release failure; target stays fixed.
   // Hub, profile editor and sharing states: +2 KiB aggregate CSS.

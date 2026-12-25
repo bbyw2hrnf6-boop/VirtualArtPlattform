@@ -17,7 +17,7 @@ type Furnishing = Omit<Placement, "y" | "wall"> & {
   depth: number;
   color: string;
 };
-type Plan = {
+export type Plan = {
   width: number;
   depth: number;
   height: number;
@@ -65,7 +65,7 @@ type Dimensions = Pick<Plan, "width" | "depth" | "height">;
 
 // Clockwise wall coordinates as in room-lab/model.mjs. Openings and art
 // reserve a 3 cm strip where furniture would rise above their lower edge.
-function footprint(room: Dimensions, wall: number, x: number, width: number, depth: number): Box {
+export function footprint(room: Dimensions, wall: number, x: number, width: number, depth: number): Box {
   const left = x - width / 2, right = x + width / 2;
   switch (wall) {
     case 0: return [left, 0, right, depth];
@@ -102,7 +102,7 @@ function validFurnishings(items: unknown, room: Dimensions, placed: Placement[])
 
 // Keep the original plan schema exact. Version 2 only adds approved finishes
 // and solid geometry. Photos, measurement text and arbitrary fields stay out.
-function validPlan(value: unknown): value is Plan {
+export function validPlan(value: unknown): value is Plan {
   if (!record(value) || (value.version !== 1 && value.version !== 2)) return false;
   const fields = ["version", "width", "depth", "height", "walls", "floor", "ceiling", "openings", "art"];
   if (value.version === 2) fields.push("furnishings", "stucco", "floorFinish", "wallFinish");
