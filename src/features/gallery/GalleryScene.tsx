@@ -291,10 +291,12 @@ function createDecor(item: DecorPlacement, selected: boolean) {
   return group;
 }
 
+const downlightOffsets = [-.27, 0, .27];
+
 function rebuildCeilingDetails(
   group: THREE.Group,
   finish: NonNullable<GalleryDraft["ceiling"]>,
-  templateId: GalleryDraft["templateId"],
+  { templateId, scan }: GalleryDraft,
   w: number,
   d: number,
   h: number,
@@ -304,6 +306,18 @@ function rebuildCeilingDetails(
     disposeObjectTree(child);
   });
   group.name = `room-ceiling-${finish}`;
+  // Keep the residential fixtures flush with the ceiling, even as art moves.
+  if (scan && finish === "gallery") {
+    const lens = new THREE.Mesh(
+      new THREE.CylinderGeometry(.062, .062, .012, 24),
+      new THREE.MeshBasicMaterial({ color: "#fff8e6" }),
+    );
+    for (const x of downlightOffsets) {
+      lens.position.set(x * w, h - .018, -d * .08);
+      group.add(lens.clone());
+    }
+    return;
+  }
   // The Forum has its own vaulted daylight spine in the default GLB
   // and a second rooflight in the fallback. Other presets need their trim.
   if (templateId === "pavilion" && finish === "skylight") return;
@@ -613,7 +627,7 @@ function buildRoom(
   rebuildCeilingDetails(
     ceilingDetails,
     ceilingFinish,
-    draft.templateId,
+    draft,
     w,
     d,
     h,
@@ -1110,7 +1124,7 @@ function updateRoomSurface(
     rebuildCeilingDetails(
       ceilingGroup,
       finish,
-      draft.templateId,
+      draft,
       w,
       d,
       getTemplate(draft.templateId, draft.scan).height,
@@ -1312,6 +1326,7 @@ function addLighting(
     settings.key,
   );
   fitRoomKey(main, draft, w, d, h, authored, shadowMapSize);
+  if (draft.scan) main.shadow.intensity = .45;
   rig.add(main, main.target);
 
   const bounceStrength = settings.bounce;
@@ -1375,7 +1390,12 @@ function addLighting(
     .slice(0, getTemplate(draft.templateId, draft.scan).maxArtworks);
   if (draft.scan) settings.spot *= Math.min(1, (h / 5.3) ** 2) * (artworks.length ? 1 : .35);
   const count = artworks.length || 3;
-  const place = createSpotFixtures(rig, count, draft, settings.color, dollhouse);
+  const place: ReturnType<typeof createSpotFixtures> = draft.scan
+    ? (_, spot, source, target) => {
+        spot.position.copy(source);
+        spot.target.position.copy(target);
+      }
+    : createSpotFixtures(rig, count, draft, settings.color, dollhouse);
   const installations = Array.from({ length: count }, (_, index) => {
     const spot = new THREE.SpotLight(
       settings.color,
@@ -1420,7 +1440,7 @@ function updateLightingLayout(
       ? draft.artworks.find((item) => item.id === installation.artworkId)
       : undefined;
     const fallbackTarget = new THREE.Vector3(
-      w * [-0.27, 0, 0.27][index % 3],
+      w * downlightOffsets[index % 3],
       0,
       -d * 0.08,
     );
@@ -1430,6 +1450,7 @@ function updateLightingLayout(
           source: fallbackTarget.clone().setY(h - 0.35),
           target: fallbackTarget,
         };
+    if (draft.scan) source.y = h - .03;
     if (draft.ceiling === "vaulted") {
       const ratio = THREE.MathUtils.clamp(.5 + source.x / (w * .96), 0, 1);
       source.y -= 1.35 - Math.sin(ratio * Math.PI) * 1.26;
@@ -4627,6 +4648,8 @@ function GallerySceneRenderer({
     };
   }, [onCaptureReady, runtimeKey]);
   const arranging = !visitor && editorMode === "arrange";
+  const visibleWorks = artworkCount ?? draft.artworks.filter((item) => !item.hidden).length;
+  const emptyScan = draft.scan && !visibleWorks;
   const sceneClass = visitor
     ? `gallery-scene--${viewMode}`
     : editorMode === "walk"
@@ -4660,6 +4683,7 @@ function GallerySceneRenderer({
           }}
           tour={tourState}
           tourAvailable={(visitor ? viewMode : editorMode) === "walk"}
+          tourDescription={emptyScan ? "Room overview" : undefined}
           onStartOrSkipTour={() =>
             tourState.status === "idle"
               ? runtime.current?.startGuidedTour()
@@ -4667,14 +4691,14 @@ function GallerySceneRenderer({
           }
           onPauseOrResumeTour={() => runtime.current?.pauseOrResumeGuidedTour()}
           onStepTour={(direction) => runtime.current?.stepGuidedTour(direction)}
-          onSmartView={() => runtime.current?.smartView()}
+          onSmartView={emptyScan ? undefined : () => runtime.current?.smartView()}
           smartViewLabel={smartViewLabel}
           onResetView={() => runtime.current?.resetView()}
-          artworkCount={artworkCount ?? draft.artworks.filter((item) => !item.hidden).length}
+          artworkCount={visibleWorks}
           artworkDirectoryExpanded={artworkDirectoryExpanded}
           artworkDirectoryUnavailable={artworkDirectoryUnavailable}
           artworkButtonRef={artworkButtonRef}
-          onOpenArtworkDirectory={onOpenArtworkDirectory}
+          onOpenArtworkDirectory={emptyScan ? undefined : onOpenArtworkDirectory}
           compactLabel={visitor ? "Space controls" : "Walk Preview controls"}
           firstEntryHint={visitor}
           onTouchMove={(direction) => runtime.current?.setTouchMovement(direction)}

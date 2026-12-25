@@ -23,7 +23,7 @@ function notice(message) {
 let room, viewer, estimate, specified = {}, artImages = [], wallImages = [];
 let step = 0, working = false, picked = null, usePhotos = false;
 let photosChanged = false;
-const transferHint=$('transferHint').textContent;
+const transferHint=$('transferHint').textContent, reviewHint=$('reviewHelp').textContent;
 let studioOverrides={},portableFinishes;
 let scan, reviewModel, reviewTools, drawing = 0;
 const wallLabel = i => scan ? 'Wall '+letters[i] : faces[i];
@@ -206,7 +206,7 @@ function scaleView(fresh = false) {
   $('retakeGuide').hidden=!!scan?.saved;
   $('returnPhotos').textContent=scan?'Start another room':'← Edit photos';
   $('reviewHelp').textContent=scan?.saved ? 'Edit any item before rendering.' :
-    (scan?.basic?'Basic detection only. ':'')+'Check openings and large furniture. Add anything missing. Depth and fine ceiling details are approximate.';
+    (scan?.basic?'Basic detection only. ':'')+reviewHint;
   $('texture').parentElement.hidden=$('textureHelp').hidden=!!scan;
   $('acceptDefault').hidden=!scan || Object.keys(specified).length>0;
   $('build').textContent=scan?'Looks right · Render room →':'Enter room　→';
@@ -381,7 +381,7 @@ const studioColours=[...faces,'Floor','Ceiling'].map((name,i)=>{
   return input;
 });
 for (const id of ['studioStucco','wallFinish','floorFinish']) $(id).onchange=()=>{
-  if(id!=='studioStucco')studioOverrides[id.slice(0,-6)]=$(id).value||undefined;
+  if(id!=='studioStucco')studioOverrides[id==='wallFinish'?'wall':'floor']=$(id).value||undefined;
   if (id==='wallFinish'){wallImages=[];$('texture').checked=false;}
   update({...room});
 };
@@ -571,7 +571,7 @@ $('toStudio').onclick=async()=>{
   if(hideFurniture)plan.furnishings=reviewModel.allItems;
   const issue=problem(plan);
   if(issue)return notice(issue);
-  const button=$('toStudio'), error=$('transferError');
+  const button=$('toStudio'), error=$('transferError'), label=button.textContent;
   working=button.disabled=true;
   button.textContent='Saving your draft…';
   error.hidden=true;
@@ -581,11 +581,10 @@ $('toStudio').onclick=async()=>{
     const path=await createScannedStudioProject(plan,profile.title,{...studioOverrides,hideFurniture});
     location.assign(path);
   } catch {
-    error.textContent='Could not open Studio. Keep this page open, check device storage or download the plan before leaving.';
     error.hidden=false;
   } finally {
     $('explore').inert=working=button.disabled=false;
-    button.textContent='Open in Studio　→';
+    button.textContent=label;
   }
 };
 async function save(share) {

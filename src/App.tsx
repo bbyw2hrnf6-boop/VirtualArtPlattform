@@ -2783,7 +2783,7 @@ function Studio({
             artworkButtonRef={editorDirectoryButton}
             onOpenArtworkDirectory={() => setEditorDirectoryOpen(true)}
           />}
-          {visibleEditorMode === "walk" && (
+          {visibleEditorMode === "walk" && !draft.scan && (
             <div className="draft-preview-status" role="status">
               <strong>Draft preview</strong>
               <span>Changes are not live</span>

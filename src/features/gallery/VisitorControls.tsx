@@ -174,7 +174,7 @@ export function VisitorControls<TMode extends string>({
           <strong>Explore at your pace.</strong>
           <span className="visitor-controls__help-desktop">{VISITOR_KEYBOARD_HINT} · Drag to look · Click the floor to walk</span>
           <span className="visitor-controls__help-mobile">Drag to look · Tap the floor to walk · Pinch to zoom</span>
-          <small>Select an artwork for its story, or choose Guided tour.</small>
+          {onSmartView && <small>Select an artwork for its story, or choose Guided tour.</small>}
         </aside>
       )}
 

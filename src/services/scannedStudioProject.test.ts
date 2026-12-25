@@ -29,11 +29,24 @@ const draft: GalleryDraft = { ...EMPTY_DRAFT, scan, artworks: [work] };
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Scan to Studio', () => {
-  it('maps every Studio swatch back to its own finish without inventing custom paints', () => {
-    for (const [wall] of WALL_OPTIONS)
-      expect(studioFinishes({ ...scan, walls: Array(4).fill(wallColors[wall]) }).wall).toBe(wall);
+  it('matches Studio swatches but never infers slatted architecture from colour alone', () => {
+    for (const [wall] of WALL_OPTIONS) {
+      const auto = studioFinishes({ ...scan, walls: Array(4).fill(wallColors[wall]) }).wall;
+      if (wall.endsWith('slats')) expect(auto).not.toMatch(/slats/);
+      else expect(auto).toBe(wall);
+    }
     for (const [floor] of FLOOR_OPTIONS)
       expect(studioFinishes({ ...scan, floor: floorColors[floor] }).floor).toBe(floor);
+  });
+
+  it('compensates the shared amber cast in the furnished bedroom without overriding a choice', () => {
+    const bedroom = { walls: ['#9e866a', '#9b7f51', '#a58451', '#a08154'], ceiling: '#ba9c72', floor: '#947350' };
+    expect(studioFinishes(bedroom)).toEqual({ wall: 'sand', floor: 'microcement' });
+    expect(portableFinishes(bedroom)).toEqual({ wall: 'travertine', floor: 'terrazzo' });
+    const explicit = { wall: 'oak-slats', floor: 'terracotta' } as const;
+    expect(studioFinishes(bedroom, explicit)).toEqual(explicit);
+    const blue = { ...bedroom, walls: Array(4).fill(wallColors['ink-blue']) };
+    expect(studioFinishes(blue)).toEqual({ wall: 'ink-blue', floor: 'cork' });
   });
 
   it('ignores a shadow or bright window and applies only explicit Studio finish overrides', () => {
@@ -52,7 +65,7 @@ describe('Scan to Studio', () => {
       const sample = { ...scan, walls: Array(4).fill(wallColors[id]), floor: floorColors[tile] };
       const { wall, floor } = portableFinishes(sample);
       expect(problem({ ...sample, wallFinish: wall, floorFinish: floor })).toBe('');
-      expect(studioFinishes(sample)).toEqual({ wall: id, floor: tile });
+      expect(studioFinishes(sample, { wall: id, floor: tile })).toEqual({ wall: id, floor: tile });
     }
   });
 

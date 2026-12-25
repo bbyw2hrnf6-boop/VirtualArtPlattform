@@ -55,7 +55,7 @@ for (const [device, viewport] of [
         else await page.locator(`details[data-studio-tool="${tool}"] > summary`).click();
         await button(label).click();
         await expect(scene).toHaveAttribute('data-' + name, value);
-        if (mobile) await button('Done · Back to room').click();
+        if (mobile) await page.getByRole('button', { name: /^Done · Back to room/ }).click();
       }
       await expect(scene).toHaveAttribute('data-render-idle', 'true');
       await expect(canvas).toHaveAttribute('data-identity', 'scan');
@@ -79,6 +79,9 @@ for (const [device, viewport] of [
       await button('Walk preview').click();
       await expect(scene).toHaveAttribute('data-scene-mode', 'walk');
       await expect(scene).toHaveAttribute('data-transition', 'idle');
+      await expect(page.locator('.draft-preview-status')).toHaveCount(0);
+      await expect(scene.locator('[data-visitor-smart-view], [aria-controls="artwork-directory"]')).toHaveCount(0);
+      await expect(scene.locator('[data-visitor-tour-control]')).toContainText('Room overview');
       await page.screenshot({ path: info.outputPath('walk.png') });
       if (!mobile) {
         await button('Arrange').click();
